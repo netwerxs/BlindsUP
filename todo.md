@@ -14,7 +14,8 @@
 
 ## Music volume slider
 
-- [ ] Install `helper/install.sh` on the Ubuntu machine and check the slider changes only the music (`blindsup-volume.py --list`) — _added 2026-12-12_
+- [x] Install the helper on UBNT-NUC — _added 2026-12-12, done 2026-12-12_
+- [ ] With music playing, check `blindsup-volume.py --list` shows it as `music` and the slider leaves timer sounds full — _added 2026-12-12_
 
 ## Reliability (from the 2026-10-31 council review)
 
