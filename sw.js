@@ -25,6 +25,9 @@ self.addEventListener('message', e => {
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
+  // Cross-origin requests (the local volume helper, the launch ping) go
+  // straight to the network, never through the cache.
+  if (url.origin !== self.location.origin) return;
   // checkForUpdates() in index.html tags its request with this param. It must
   // bypass the cache-first rule below (a plain fetch would just get served
   // back its own stale cached copy), so fetch the network directly and

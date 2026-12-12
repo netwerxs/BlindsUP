@@ -20,7 +20,8 @@ A free, no-install poker blinds timer that runs in any browser. Works on phones,
 - **Touch, mouse, and keyboard** — swipe on phones/tablets; click ±zones or use arrow keys on desktop
 - **Full screen + landscape lock** — press F11 on desktop; install to home screen on mobile for true full screen and automatic landscape orientation
 - **Works offline** — installable PWA with service worker
-- **No in-app volume control** — alarm level follows your device's hardware volume buttons
+- **Alarm volume follows the device** — use your hardware volume buttons
+- **Music volume slider (Ubuntu desktop, optional)** — turn YouTube Music down under the timer sounds; see below
 - **No build step, no backend** — everything lives in one HTML file
 
 ## Install as an app (recommended for iPad)
@@ -50,6 +51,20 @@ Blinds UP works best when installed to your home screen. You get:
 **Windows / Mac — Chrome or Edge:**
 
 Click the install icon (⊕) in the address bar, or go to the browser menu → **Install Blinds UP**.
+
+---
+
+## Music volume slider (Ubuntu desktop)
+
+A web page can't change another app's volume, so this needs a small local helper. In a copy of this repository, run:
+
+```
+sh helper/install.sh
+```
+
+Then open **BlindsUP Music** from the app menu, sign in to YouTube Music, and press **Update** in BlindsUP's Game menu. A slider appears on the left of the countdown. Leave the system volume up and use the slider to set the music. If Chromium asks whether BlindsUP may access apps on this device, allow it.
+
+Music must play in **BlindsUP Music** (its own Chromium profile), not the old YouTube Music app. `~/.local/bin/blindsup-volume.py --list` shows which audio stream the helper treats as music.
 
 ---
 

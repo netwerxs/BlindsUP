@@ -12,6 +12,10 @@
 
 - [x] Decide whether to restore or remove Sync — _added 2026-09-12, done 2026-09-18: removed `pendingSync`/`startSynced()` entirely (dead code — nothing generated the `?lv=&t=` link since the old Lock-button/QR mechanism was removed)_
 
+## Music volume slider
+
+- [ ] Install `helper/install.sh` on the Ubuntu machine and check the slider changes only the music (`blindsup-volume.py --list`) — _added 2026-12-12_
+
 ## Reliability (from the 2026-10-31 council review)
 
 - [x] Persist game state to localStorage and restore it paused on load — _added 2026-10-31, done 2026-10-31_

@@ -575,6 +575,21 @@ html,body{width:100%;height:100%;
 .zone-side-btn-left{left:1.5vw;}
 .zone-side-btn-right{right:1.5vw;}
 
+/* MUSIC VOLUME — shown only when the local Ubuntu helper answers (see
+   helper/). Pinned to the left edge of #cd-zone so it takes no layout space. */
+#music-vol{
+  position:absolute;left:1.5vw;top:25%;bottom:6%;z-index:1;
+  display:flex;flex-direction:column;align-items:center;gap:1vh;
+  opacity:0.45;transition:opacity 0.2s;
+}
+#music-vol[hidden]{display:none;}
+#music-vol:hover,#music-vol:active{opacity:1;}
+#music-vol input{
+  writing-mode:vertical-lr;direction:rtl;flex:1;min-height:0;width:5vh;
+  margin:0;accent-color:var(--white);cursor:pointer;
+}
+#music-vol span{font-size:2.6vh;font-weight:700;color:var(--white);}
+
 /* PAUSE — a translucent tap-to-resume layer over the felt (not the whole
    screen, so the top menu bar stays reachable) rather than navigating away
    to the menu screen. Sibling of #felt-surface inside #felt-frame (already
@@ -966,6 +981,10 @@ body.split-open #rotate-prompt{display:none!important;}
     </button>
     <div class="zone-half zone-left no-touch-only" onclick="adjustTime(1)"></div>
     <div class="zone-half zone-right no-touch-only" onclick="adjustTime(-1)"></div>
+    <div id="music-vol" hidden>
+      <input id="music-range" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume" title="Music volume">
+      <span>&#9835;</span>
+    </div>
   </div>
 
   <div id="blind-zone">
@@ -1127,7 +1146,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.307';
+const VERSION='v1.308';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2470,6 +2489,7 @@ function showMenu(){
 
 // Shared tail for entering (or resuming) the running countdown state.
 function enterRunningState(){
+  musicSync();
   elMenuScreen.style.display='none';
   elApp.classList.add('visible');
   // render()'s own layoutFeltClip() call (from beginCountdown(), just before
@@ -2778,6 +2798,49 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){clearTimeout(escTO);escTO=null;}
   });
 })();
+
+// Music volume slider. A web page can't change another app's volume, so this
+// talks to the optional helper in helper/ on the same machine. Only desktop
+// Linux ever asks, so other devices get no request or permission prompt.
+const MUSIC_URL='http://127.0.0.1:8765/volume';
+const MUSIC_HOST=/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent);
+const elMusicVol=document.getElementById('music-vol');
+const elMusicRange=document.getElementById('music-range');
+let musicWanted=null,musicSending=false;
+async function musicRequest(url,method){
+  const res=await fetch(url,{method,cache:'no-store',signal:AbortSignal.timeout(3000)});
+  if(!res.ok)throw new Error(res.status);
+  return res.json();
+}
+async function musicSync(){
+  if(!MUSIC_HOST||musicSending)return;
+  try{
+    const state=await musicRequest(MUSIC_URL,'GET');
+    elMusicRange.value=state.level;
+    elMusicVol.hidden=false;
+  }catch(e){elMusicVol.hidden=true;}
+}
+// One request at a time, always finishing on the latest slider position.
+async function musicSend(){
+  musicWanted=elMusicRange.value;
+  if(musicSending)return;
+  musicSending=true;
+  try{
+    while(musicWanted!==null){
+      const level=musicWanted;
+      musicWanted=null;
+      await musicRequest(MUSIC_URL+'?level='+level,'POST');
+    }
+  }catch(e){musicWanted=null;elMusicVol.hidden=true;}
+  musicSending=false;
+}
+elMusicRange.addEventListener('input',musicSend);
+// Keep drags and clicks from also adjusting the time underneath, and give up
+// focus so the arrow keys go back to level/time.
+['mousedown','mouseup','touchstart','touchend','click'].forEach(type=>
+  elMusicVol.addEventListener(type,e=>e.stopPropagation()));
+elMusicRange.addEventListener('change',()=>elMusicRange.blur());
+musicSync();
 
 // Ensure audio is unlocked before showing the menu; only prompt if needed
 startSoundcheck();
