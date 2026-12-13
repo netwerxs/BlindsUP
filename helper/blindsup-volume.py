@@ -22,11 +22,13 @@ PORT = 8765
 MARKER = 'blindsup-music'
 ORIGINS = os.environ.get('BLINDSUP_ORIGINS', 'https://netwerxs.github.io').split()
 STATE = os.path.expanduser('~/.config/blindsup-volume.json')
-DUCK_LEVEL, FADE_DOWN, FADE_UP, STEP = 5, 6.0, 3.0, 0.25
+DUCK_LEVEL, FADE_DOWN, FADE_UP, STEP = 5, 6.0, 6.0, 0.25
+CLACK_SEC = 1.6   # the three wood clacks, at half volume
 lock = threading.Lock()
 duck_wake = threading.Event()
 duck_until = 0.0  # time.monotonic() at which the music starts coming back
 duck_pos = 0.0    # 0 = the slider's level, 1 = fully ducked
+clack_until = 0.0
 
 
 def pactl(*args):
@@ -89,7 +91,8 @@ def apply_levels():
     """
     with lock:
         level, playing = load_level(), False
-        music = round(level + (min(level, DUCK_LEVEL) - level) * duck_pos)
+        music = level + (min(level, DUCK_LEVEL) - level) * duck_pos
+        music = round(music / 2 if time.monotonic() < clack_until else music)
         streams = [(classify(props), index)
                    for index, props in parse_streams(pactl('list', 'sink-inputs'))]
         # Music first, so the last volume the sound server remembers for
@@ -130,6 +133,16 @@ def duck(seconds):
     global duck_until
     duck_until = time.monotonic() + seconds
     duck_wake.set()
+
+
+def clack():
+    """Halve the music at once while the wood clacks play."""
+    global clack_until
+    clack_until = time.monotonic() + CLACK_SEC
+    apply_levels()
+    restore = threading.Timer(CLACK_SEC + 0.05, apply_levels)
+    restore.daemon = True
+    restore.start()
 
 
 def fade_step(elapsed):
@@ -190,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/duck', '/media'):
+        elif url.path not in ('/volume', '/duck', '/media', '/clack'):
             self.reply(404)
         else:
             return url
@@ -218,6 +231,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = self.allowed()
         if not url:
+            return
+        if url.path == '/clack':
+            try:
+                clack()
+                self.reply(204)
+            except (OSError, subprocess.SubprocessError) as e:
+                print('pactl:', e, file=sys.stderr)
+                self.reply(500)
             return
         if url.path == '/media':
             action = parse_qs(url.query).get('action', [''])[0]
