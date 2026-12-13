@@ -578,7 +578,7 @@ html,body{width:100%;height:100%;
 /* MUSIC VOLUME — shown only when the local Ubuntu helper answers (see
    helper/). Pinned to the left edge of #cd-zone so it takes no layout space. */
 #music-vol{
-  position:absolute;left:1.5vw;top:25%;bottom:6%;z-index:1;
+  position:absolute;left:calc(0.25in + 1.5vw);top:14%;bottom:54%;z-index:9;
   display:flex;flex-direction:column;align-items:center;gap:1vh;
   opacity:0.45;transition:opacity 0.2s;
 }
@@ -589,6 +589,23 @@ html,body{width:100%;height:100%;
   margin:0;accent-color:var(--white);cursor:pointer;
 }
 #music-vol span{font-size:2.6vh;font-weight:700;color:var(--white);}
+
+/* CONTROL LOCK — the timer screen starts locked so stray clicks can't change
+   the time or level. z-index 9 keeps the padlock (and volume slider) above
+   #pause-overlay. */
+#btn-lock{
+  position:absolute;right:calc(0.25in + 1.5vw);top:28%;z-index:9;
+  width:10vh;height:10vh;padding:2vh;border:none;border-radius:50%;cursor:pointer;
+  background:rgba(0,0,0,0.3);color:var(--white);
+}
+#btn-lock svg{display:block;width:100%;height:100%;}
+#btn-lock .shackle-open,.unlocked #btn-lock .shackle-closed{display:none;}
+.unlocked #btn-lock{background:rgba(255,255,255,0.22);}
+.unlocked #btn-lock .shackle-open{display:inline;}
+#btn-lock.nudge{animation:lockNudge 0.35s;}
+@keyframes lockNudge{25%{transform:rotate(-14deg);}75%{transform:rotate(14deg);}}
+body:has(#app.visible):not(.unlocked) #top-menubar{opacity:0.35;}
+body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 
 /* PAUSE — a translucent tap-to-resume layer over the felt (not the whole
    screen, so the top menu bar stays reachable) rather than navigating away
@@ -981,10 +998,6 @@ body.split-open #rotate-prompt{display:none!important;}
     </button>
     <div class="zone-half zone-left no-touch-only" onclick="adjustTime(1)"></div>
     <div class="zone-half zone-right no-touch-only" onclick="adjustTime(-1)"></div>
-    <div id="music-vol" hidden>
-      <input id="music-range" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume" title="Music volume">
-      <span>&#9835;</span>
-    </div>
   </div>
 
   <div id="blind-zone">
@@ -1008,6 +1021,17 @@ body.split-open #rotate-prompt{display:none!important;}
     <div class="pause-label pause-detail" id="pause-label">Paused</div>
     <div class="pause-sub">Tap to resume</div>
   </div>
+  <div id="music-vol" hidden>
+    <input id="music-range" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume" title="Music volume">
+    <span>&#9835;</span>
+  </div>
+  <button id="btn-lock" onclick="toggleLock()" aria-label="Unlock controls" title="Unlock controls">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <path class="shackle-closed" d="M7 11V7.5a5 5 0 0 1 10 0V11"/>
+      <path class="shackle-open" d="M7 11V7.5a5 5 0 0 1 9.6-2"/>
+      <rect x="4.5" y="11" width="15" height="10.5" rx="2" fill="currentColor"/>
+    </svg>
+  </button>
   </div>
 
 </div>
@@ -1146,7 +1170,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.310';
+const VERSION='v1.311';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2490,6 +2514,7 @@ function showMenu(){
 // Shared tail for entering (or resuming) the running countdown state.
 function enterRunningState(){
   musicSync();
+  setLocked(true);
   elMenuScreen.style.display='none';
   elApp.classList.add('visible');
   // render()'s own layoutFeltClip() call (from beginCountdown(), just before
@@ -2767,7 +2792,8 @@ function finishBreak(){
 // countdown-zone +/-1min swipes one-for-one.
 document.addEventListener('keydown',e=>{
   if(elSplitOverlay.classList.contains('visible'))return;
-  if(!running||paused)return;
+  if(!running||paused||isLocked())return;
+  if(e.key.startsWith('Arrow'))setLocked(false);
   if(e.key==='ArrowUp'){e.preventDefault();adjustLevel(1);}
   else if(e.key==='ArrowDown'){e.preventDefault();adjustLevel(-1);}
   else if(e.key==='ArrowLeft'){e.preventDefault();adjustTime(1);}
@@ -2779,7 +2805,7 @@ document.addEventListener('keydown',e=>{
   let escTO=null;
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&elSplitOverlay.classList.contains('visible')){closeSplit();return;}
-    if(e.key==='Escape'&&!escTO){
+    if(e.key==='Escape'&&!escTO&&!isLocked()){
       escTO=setTimeout(()=>{
         dismissAnnounce();
         stopTick();
@@ -2798,6 +2824,42 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){clearTimeout(escTO);escTO=null;}
   });
 })();
+
+// Control lock. While the timer screen is locked, a capture-phase listener
+// swallows every press on it and on the menu bar, so nothing there can be
+// triggered; only the padlock and volume slider get through. Full-screen
+// overlays (Payout, Help, break) sit outside both and are unaffected.
+const LOCK_AFTER_MS=15000;
+const elBtnLock=document.getElementById('btn-lock');
+let lockTO=null;
+function isLocked(){
+  return elApp.classList.contains('visible')&&!document.body.classList.contains('unlocked');
+}
+function setLocked(locked){
+  clearTimeout(lockTO);
+  document.body.classList.toggle('unlocked',!locked);
+  elBtnLock.title=locked?'Unlock controls':'Lock controls';
+  elBtnLock.setAttribute('aria-label',elBtnLock.title);
+  if(locked)closeAllMenus();
+  else lockTO=setTimeout(()=>setLocked(true),LOCK_AFTER_MS);
+}
+function toggleLock(){setLocked(!isLocked());}
+['click','mousedown','mouseup','touchstart','touchend'].forEach(type=>
+  window.addEventListener(type,e=>{
+    if(!e.target.closest('#app,#top-menubar')||e.target.closest('#btn-lock,#music-vol'))return;
+    if(isLocked()){
+      e.stopPropagation();
+      if(type==='click'){
+        e.preventDefault();
+        elBtnLock.classList.remove('nudge');
+        void elBtnLock.offsetWidth;
+        elBtnLock.classList.add('nudge');
+      }
+    } else if(type==='click'||type==='touchend'){
+      // Still in use: restart the 15 seconds.
+      if(elApp.classList.contains('visible'))setLocked(false);
+    }
+  },true));
 
 // Music volume slider. A web page can't change another app's volume, so this
 // talks to the optional helper in helper/ on the same machine. Only desktop

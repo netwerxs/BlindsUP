@@ -15,6 +15,7 @@ A free, no-install poker blinds timer that runs in any browser. Works on phones,
 - **Countdown ticks** — three wood-clack sounds at the 11-second mark of each level
 - **Break screen** — level 5 pauses the countdown with a "Break" overlay for about a minute (tap to skip ahead); you then pick the next level from the menu
 - **Adjustable timer** — add or subtract one minute on the fly
+- **Control lock** — the timer screen is locked against stray clicks; click the padlock to unlock, and it relocks 15 seconds after you stop
 - **One-tap updates** — the **Update** item in the Game menu checks for and installs updates
 - **Wall clock** — always visible so you're not hunting for your phone
 - **Touch, mouse, and keyboard** — swipe on phones/tablets; click ±zones or use arrow keys on desktop
