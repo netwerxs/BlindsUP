@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Music volume and play/pause/next helper for the BlindsUP countdown screen (Ubuntu desktop).
+"""Music volume, play/pause/next and track title helper for the BlindsUP countdown screen (Ubuntu desktop).
 
 A web page can't touch another app's volume, so this listens on 127.0.0.1 and
 runs pactl for it. "Music" is any audio stream from a Chromium started with the
@@ -113,19 +113,39 @@ ACTIONS = {'playpause': 'PlayPause', 'next': 'Next'}
 
 def busctl(*args):
     return subprocess.run(['busctl', '--user', *args], check=True,
-                          capture_output=True, text=True, timeout=5).stdout
+                          capture_output=True, encoding='utf-8', timeout=5).stdout
 
 
-def media(action):
-    """Send a media key to the music window only; False if it has no player."""
+def find_player():
+    """The music window's media player name, or None."""
     for line in busctl('list', '--no-legend').splitlines():
         fields = line.split()
         if (len(fields) > 1 and fields[0].startswith('org.mpris.MediaPlayer2.')
                 and fields[1].isdigit() and from_music_profile(int(fields[1]))):
-            busctl('call', fields[0], '/org/mpris/MediaPlayer2',
-                   'org.mpris.MediaPlayer2.Player', ACTIONS[action])
-            return True
-    return False
+            return fields[0]
+    return None
+
+
+def media(action):
+    """Send a media key to the music window only; False if it has no player."""
+    player = find_player()
+    if not player:
+        return False
+    busctl('call', player, '/org/mpris/MediaPlayer2',
+           'org.mpris.MediaPlayer2.Player', ACTIONS[action])
+    return True
+
+
+def now_playing():
+    """Title and artist of the current track, empty strings if there is none."""
+    player = find_player()
+    info = {}
+    if player:
+        info = json.loads(busctl('--json=short', 'get-property', player,
+                                 '/org/mpris/MediaPlayer2',
+                                 'org.mpris.MediaPlayer2.Player', 'Metadata'))['data']
+    return {'title': info.get('xesam:title', {}).get('data', ''),
+            'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
 
 def duck(seconds):
@@ -225,8 +245,19 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(204)
 
     def do_GET(self):
-        if self.allowed():
+        url = self.allowed()
+        if not url:
+            return
+        if url.path == '/volume':
             self.handle_volume()
+        elif url.path == '/media':
+            try:
+                self.reply(200, now_playing())
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+                print('busctl:', e, file=sys.stderr)
+                self.reply(500)
+        else:
+            self.reply(404)
 
     def do_POST(self):
         url = self.allowed()

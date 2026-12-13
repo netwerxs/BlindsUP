@@ -63,7 +63,7 @@ A web page can't change another app's volume, so this needs a small local helper
 sh helper/install.sh
 ```
 
-Then open **BlindsUP Music** from the app menu, sign in to YouTube Music, and press **Update** in BlindsUP's Game menu. A slider with play/pause and next buttons appears on the left of the countdown. Leave the system volume up and use the slider to set the music. The music drops to half for the wood clacks and fades to 5% for the level-up jingle, then back. If Chromium asks whether BlindsUP may access apps on this device, allow it.
+Then open **BlindsUP Music** from the app menu, sign in to YouTube Music, and press **Update** in BlindsUP's Game menu. A slider with play/pause and next buttons appears on the left of the countdown, with the song title along the bottom. Leave the system volume up and use the slider to set the music. The music drops to half for the wood clacks and fades to 5% for the level-up jingle, then back. If Chromium asks whether BlindsUP may access apps on this device, allow it.
 
 Music must play in **BlindsUP Music** (its own Chromium profile), not the old YouTube Music app. `~/.local/bin/blindsup-volume.py --list` shows which audio stream the helper treats as music.
 

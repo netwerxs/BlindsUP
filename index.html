@@ -595,6 +595,13 @@ html,body{width:100%;height:100%;
 #music-vol button:active{transform:scale(0.9);}
 #music-vol svg{display:block;width:100%;height:100%;fill:currentColor;}
 
+/* NOW PLAYING — one line along the bottom of the felt, under the blinds. */
+#now-playing{
+  position:absolute;left:8%;right:8%;bottom:calc(0.25in + 1vh);z-index:9;
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:3.2vh;font-weight:600;color:var(--white);opacity:0.7;pointer-events:none;
+}
+
 /* CONTROL LOCK — the timer screen starts locked so stray clicks can't change
    the time or level. z-index 9 keeps the padlock (and volume slider) above
    #pause-overlay. */
@@ -1035,6 +1042,7 @@ body.split-open #rotate-prompt{display:none!important;}
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 5l11 7-11 7zM12 5l11 7-11 7z"/></svg>
     </button>
   </div>
+  <div id="now-playing"></div>
   <button id="btn-lock" onclick="toggleLock()" aria-label="Unlock controls" title="Unlock controls">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
       <path class="shackle-closed" d="M7 11V7.5a5 5 0 0 1 10 0V11"/>
@@ -1180,7 +1188,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.314';
+const VERSION='v1.315';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2929,8 +2937,21 @@ function cancelPreDuck(){
   if(Date.now()<duckJingleAt){duckJingleAt=0;musicDuck(0);}
 }
 function musicKey(action){
-  fetch(MUSIC_URL.replace('volume','media')+'?action='+action,{method:'POST'}).catch(()=>{});
+  fetch(MUSIC_URL.replace('volume','media')+'?action='+action,{method:'POST'})
+    .then(()=>setTimeout(showTrack,500)).catch(()=>{});
 }
+// Track title, refreshed while the timer screen is showing.
+const elNowPlaying=document.getElementById('now-playing');
+async function showTrack(){
+  if(!MUSIC_HOST||elMusicVol.hidden||!elApp.classList.contains('visible'))return;
+  let text='';
+  try{
+    const t=await musicRequest(MUSIC_URL.replace('volume','media'),'GET');
+    if(t.title)text='\u266B '+t.title+(t.artist?' \u2014 '+t.artist:'');
+  }catch(e){}
+  if(elNowPlaying.textContent!==text)elNowPlaying.textContent=text;
+}
+if(MUSIC_HOST)setInterval(showTrack,3000);
 elMusicRange.addEventListener('input',musicSend);
 // Keep drags and clicks from also adjusting the time underneath, and give up
 // focus so the arrow keys go back to level/time.
