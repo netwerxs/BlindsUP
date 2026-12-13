@@ -1170,7 +1170,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.311';
+const VERSION='v1.312';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2193,6 +2193,8 @@ function bellNote(ctx,bus,freq,when,dur,vol){
 }
 function playAlarm(){
   stopAlarm();
+  duckJingleAt=0;
+  musicDuck(JINGLE_SEC+DUCK_TAIL_SEC);
   // Guitar lick, then bells in D that start on its final held D.
   const lick=playLick(),lead=lick.lastStart;
   const ctx=getCtx(),master=ctx.createGain(),wet=ctx.createGain(),conv=ctx.createConvolver();
@@ -2569,6 +2571,10 @@ function tick(){
   // time the wood clacks fire — avoids the resume() round-trip landing late.
   if(remSec===15)getCtx();
   if(remSec===11)playWoodClack();
+  if(remSec>0&&remSec<=DUCK_LEAD_SEC&&Date.now()>=duckJingleAt){
+    duckJingleAt=Date.now()+remSec*1000;
+    musicDuck(remSec+JINGLE_SEC+DUCK_TAIL_SEC);
+  }
   if(remSec<=0&&!advancing){
     if(level===5){
       // Level 5 (500/1000) is followed by a break: freeze the countdown, show
@@ -2619,6 +2625,7 @@ function scheduleTick(){
 function freezeCountdown(){
   paused=true;pausedRemSec=remSec;pauseSecRTC=new Date().getSeconds();cancelSnap();advancing=false;
   stopAlarm();
+  cancelPreDuck();
   stopTick();
 }
 
@@ -2706,6 +2713,7 @@ function adjustLevel(dir){
 
 function adjustTime(dir){ // +1 = add one minute (Rewind), -1 = subtract one minute (Fast forward)
   cancelSnap();advancing=false;advanceWall=0;
+  cancelPreDuck();
   // Fast forward while the flip-delay window (see displayRemSec()) is still
   // masking the display: the player is looking at a fake clean countdown,
   // not the real remSec, so subtracting a minute from it would land on a
@@ -2808,6 +2816,7 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!escTO&&!isLocked()){
       escTO=setTimeout(()=>{
         dismissAnnounce();
+        cancelPreDuck();
         stopTick();
         running=false;paused=true;advancing=false;cancelSnap();
         level=1;remSec=maxSec(1);pausedRemSec=maxSec(1);
@@ -2895,6 +2904,18 @@ async function musicSend(){
     }
   }catch(e){musicWanted=null;elMusicVol.hidden=true;}
   musicSending=false;
+}
+// Music ducking around the jingle. The helper does the fading and brings the
+// music back on its own after `seconds`, so nothing can leave it stuck low.
+const DUCK_LEAD_SEC=6,JINGLE_SEC=8,DUCK_TAIL_SEC=3;
+let duckJingleAt=0; // when the jingle being ducked for is due
+function musicDuck(seconds){
+  if(!MUSIC_HOST)return;
+  fetch(MUSIC_URL.replace('volume','duck')+'?seconds='+seconds,{method:'POST'}).catch(()=>{});
+}
+// The countdown the duck was for has been paused, reset or changed.
+function cancelPreDuck(){
+  if(Date.now()<duckJingleAt){duckJingleAt=0;musicDuck(0);}
 }
 elMusicRange.addEventListener('input',musicSend);
 // Keep drags and clicks from also adjusting the time underneath, and give up
