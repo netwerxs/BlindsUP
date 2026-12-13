@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Music volume helper for the BlindsUP countdown screen (Ubuntu desktop).
+"""Music volume and play/pause/next helper for the BlindsUP countdown screen (Ubuntu desktop).
 
 A web page can't touch another app's volume, so this listens on 127.0.0.1 and
 runs pactl for it. "Music" is any audio stream from a Chromium started with the
@@ -105,6 +105,26 @@ def apply_levels():
         return playing
 
 
+ACTIONS = {'playpause': 'PlayPause', 'next': 'Next'}
+
+
+def busctl(*args):
+    return subprocess.run(['busctl', '--user', *args], check=True,
+                          capture_output=True, text=True, timeout=5).stdout
+
+
+def media(action):
+    """Send a media key to the music window only; False if it has no player."""
+    for line in busctl('list', '--no-legend').splitlines():
+        fields = line.split()
+        if (len(fields) > 1 and fields[0].startswith('org.mpris.MediaPlayer2.')
+                and fields[1].isdigit() and from_music_profile(int(fields[1]))):
+            busctl('call', fields[0], '/org/mpris/MediaPlayer2',
+                   'org.mpris.MediaPlayer2.Player', ACTIONS[action])
+            return True
+    return False
+
+
 def duck(seconds):
     """Duck the music for this many seconds from now; 0 brings it back."""
     global duck_until
@@ -170,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/duck'):
+        elif url.path not in ('/volume', '/duck', '/media'):
             self.reply(404)
         else:
             return url
@@ -198,6 +218,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = self.allowed()
         if not url:
+            return
+        if url.path == '/media':
+            action = parse_qs(url.query).get('action', [''])[0]
+            if action not in ACTIONS:
+                self.reply(400)
+                return
+            try:
+                self.reply(204 if media(action) else 404)
+            except (OSError, subprocess.SubprocessError) as e:
+                print('busctl:', e, file=sys.stderr)
+                self.reply(500)
             return
         if url.path == '/duck':
             seconds = parse_qs(url.query).get('seconds', [''])[0]

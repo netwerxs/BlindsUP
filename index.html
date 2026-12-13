@@ -578,7 +578,7 @@ html,body{width:100%;height:100%;
 /* MUSIC VOLUME — shown only when the local Ubuntu helper answers (see
    helper/). Pinned to the left edge of #cd-zone so it takes no layout space. */
 #music-vol{
-  position:absolute;left:calc(0.25in + 1.5vw);top:14%;bottom:54%;z-index:9;
+  position:absolute;left:calc(0.25in + 1.5vw);top:12%;bottom:42%;z-index:9;
   display:flex;flex-direction:column;align-items:center;gap:1vh;
   opacity:0.45;transition:opacity 0.2s;
 }
@@ -588,7 +588,12 @@ html,body{width:100%;height:100%;
   writing-mode:vertical-lr;direction:rtl;flex:1;min-height:0;width:5vh;
   margin:0;accent-color:var(--white);cursor:pointer;
 }
-#music-vol span{font-size:2.6vh;font-weight:700;color:var(--white);}
+#music-vol button{
+  flex:none;width:7vh;height:7vh;padding:1.6vh;border:none;border-radius:50%;
+  background:rgba(0,0,0,0.3);color:var(--white);cursor:pointer;
+}
+#music-vol button:active{transform:scale(0.9);}
+#music-vol svg{display:block;width:100%;height:100%;fill:currentColor;}
 
 /* CONTROL LOCK — the timer screen starts locked so stray clicks can't change
    the time or level. z-index 9 keeps the padlock (and volume slider) above
@@ -1023,7 +1028,12 @@ body.split-open #rotate-prompt{display:none!important;}
   </div>
   <div id="music-vol" hidden>
     <input id="music-range" type="range" min="0" max="100" step="5" value="100" aria-label="Music volume" title="Music volume">
-    <span>&#9835;</span>
+    <button onclick="musicKey('playpause')" aria-label="Play or pause music" title="Play or pause music">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4l11 8-11 8zM15 4h3v16h-3zM20 4h3v16h-3z"/></svg>
+    </button>
+    <button onclick="musicKey('next')" aria-label="Next track" title="Next track">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l13 8-13 8zM18 4h3v16h-3z"/></svg>
+    </button>
   </div>
   <button id="btn-lock" onclick="toggleLock()" aria-label="Unlock controls" title="Unlock controls">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
@@ -1170,7 +1180,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.312';
+const VERSION='v1.313';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2916,6 +2926,9 @@ function musicDuck(seconds){
 // The countdown the duck was for has been paused, reset or changed.
 function cancelPreDuck(){
   if(Date.now()<duckJingleAt){duckJingleAt=0;musicDuck(0);}
+}
+function musicKey(action){
+  fetch(MUSIC_URL.replace('volume','media')+'?action='+action,{method:'POST'}).catch(()=>{});
 }
 elMusicRange.addEventListener('input',musicSend);
 // Keep drags and clicks from also adjusting the time underneath, and give up
