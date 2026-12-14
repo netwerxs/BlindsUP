@@ -1188,7 +1188,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.320';
+const VERSION='v1.321';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2273,7 +2273,7 @@ function stopPauseAlarm(){
 // Two wooden dowels struck together, three times, 600ms apart. Fired once at
 // the 11-second mark of the countdown.
 function playWoodClack(){
-  const strike=()=>zzfx(1.1,0.05,2000,0,0,.05,3,1,0,0,0,0,0,.6,0,0,0,1,.01,0);
+  const strike=()=>zzfx(.88,0.05,2000,0,0,.05,3,1,0,0,0,0,0,.6,0,0,0,1,.01,0);
   strike();
   alarmTimeouts.push(setTimeout(strike,600));
   alarmTimeouts.push(setTimeout(strike,1200));
