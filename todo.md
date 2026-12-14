@@ -17,7 +17,7 @@
 - [x] Install the helper on UBNT-NUC — _added 2026-12-12, done 2026-12-12_
 - [ ] With music playing, check `blindsup-volume.py --list` shows it as `music` and the slider leaves timer sounds full — _added 2026-12-12_
 
-- [ ] UBNT-NUC: update the helper for the half-volume fade (v1.316); it was offline — _added 2026-12-13_
+- [x] UBNT-NUC: update the helper for the half-volume fade (v1.316) — _added and done 2026-12-13_
 
 ## Reliability (from the 2026-10-31 council review)
 
