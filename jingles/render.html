@@ -1,0 +1,20 @@
+<!DOCTYPE html><meta charset="utf-8"><script src="jingles.js"></script><script>
+(async()=>{
+  const R=44100,gains=[];
+  for(let i=0;i<JINGLES.length;i++){
+    const ctx=new OfflineAudioContext(1,R*12,R),j=JINGLES[i];
+    const end=playJingle(ctx,j,jingleBus(ctx,j,ctx.destination),0.05);
+    const d=(await ctx.startRendering()).getChannelData(0);
+    let n=Math.min(d.length,Math.ceil((end+1)*R)),peak=0,sum=0;
+    while(n>1&&Math.abs(d[n-1])<.002)n--;
+    for(let k=0;k<n;k++){peak=Math.max(peak,Math.abs(d[k]));sum+=d[k]*d[k];}
+    // Even loudness: same RMS for all, without letting any peak clip.
+    const g=Math.min(.14/Math.sqrt(sum/n),.9/peak);
+    gains.push(+g.toFixed(3));
+    const pcm=new Int16Array(n);
+    for(let k=0;k<n;k++)pcm[k]=Math.round(d[k]*g*32767);
+    await fetch('/pcm/'+(i+1),{method:'POST',body:pcm.buffer});
+  }
+  await fetch('/done',{method:'POST',body:JSON.stringify(gains)});
+})().catch(e=>fetch('/error',{method:'POST',body:String(e&&e.stack||e)}));
+</script>

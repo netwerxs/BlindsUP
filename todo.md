@@ -23,6 +23,8 @@
 - [ ] Tune the sound and fade timing from that baseline — _added 2026-12-14; so far: clacks 20% quieter; fade to 60% from 3s before the jingle, 5s down, 8s up_
 - [x] UBNT-NUC: update the helper to drop the unused fade code — _added and done 2026-12-14_
 
+- [ ] Pick one of the 50 jingles in `jingles/jingles.mp3` (rebuild: `python jingles/build.py`, needs `pip install lameenc`) and put it in `playAlarm()` in place of the lick + bells, with its gain from `jingles/gains.json` — _added 2026-12-14_
+
 ## Reliability (from the 2026-10-31 council review)
 
 - [x] Persist game state to localStorage and restore it paused on load — _added 2026-10-31, done 2026-10-31_
