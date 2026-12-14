@@ -1188,7 +1188,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.315';
+const VERSION='v1.316';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2212,7 +2212,7 @@ function bellNote(ctx,bus,freq,when,dur,vol){
 function playAlarm(){
   stopAlarm();
   duckJingleAt=0;
-  musicDuck(JINGLE_SEC);
+  musicDuck(DUCK_HOLD_SEC);
   // Guitar lick, then bells in D that start on its final held D.
   const lick=playLick(),lead=lick.lastStart;
   const ctx=getCtx(),master=ctx.createGain(),wet=ctx.createGain(),conv=ctx.createConvolver();
@@ -2275,7 +2275,6 @@ function stopPauseAlarm(){
 // Two wooden dowels struck together, three times, 600ms apart. Fired once at
 // the 11-second mark of the countdown.
 function playWoodClack(){
-  if(MUSIC_HOST)fetch(MUSIC_URL.replace('volume','clack'),{method:'POST'}).catch(()=>{});
   const strike=()=>zzfx(1.1,0.05,2000,0,0,.05,3,1,0,0,0,0,0,.6,0,0,0,1,.01,0);
   strike();
   alarmTimeouts.push(setTimeout(strike,600));
@@ -2592,7 +2591,7 @@ function tick(){
   if(remSec===11)playWoodClack();
   if(remSec>0&&remSec<=DUCK_LEAD_SEC&&Date.now()>=duckJingleAt){
     duckJingleAt=Date.now()+remSec*1000;
-    musicDuck(remSec+JINGLE_SEC);
+    musicDuck(remSec+DUCK_HOLD_SEC);
   }
   if(remSec<=0&&!advancing){
     if(level===5){
@@ -2926,7 +2925,9 @@ async function musicSend(){
 }
 // Music ducking around the jingle. The helper does the fading and brings the
 // music back on its own after `seconds`, so nothing can leave it stuck low.
-const DUCK_LEAD_SEC=6,JINGLE_SEC=8;
+// Fade down starts 3s before the clacks (at 11s); fade up starts with 4s of
+// the ~8s jingle left.
+const DUCK_LEAD_SEC=14,DUCK_HOLD_SEC=4;
 let duckJingleAt=0; // when the jingle being ducked for is due
 function musicDuck(seconds){
   if(!MUSIC_HOST)return;
