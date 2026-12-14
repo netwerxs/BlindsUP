@@ -21,7 +21,7 @@
 
 - [x] Remove all music ducking/fading around level changes, for a flat level baseline — _added and done 2026-12-14_
 - [ ] Tune the sound and fade timing from that baseline — _added 2026-12-14_
-- [ ] UBNT-NUC: update the helper to drop the unused fade code (not needed for the behaviour; the app no longer asks for it) — _added 2026-12-14_
+- [x] UBNT-NUC: update the helper to drop the unused fade code — _added and done 2026-12-14_
 
 ## Reliability (from the 2026-10-31 council review)
 
