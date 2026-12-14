@@ -22,7 +22,12 @@ PORT = 8765
 MARKER = 'blindsup-music'
 ORIGINS = os.environ.get('BLINDSUP_ORIGINS', 'https://netwerxs.github.io').split()
 STATE = os.path.expanduser('~/.config/blindsup-volume.json')
+DUCK_FACTOR = 0.6  # ducked music plays at 60% of the slider's level
+FADE_DOWN, FADE_UP, STEP = 5.0, 8.0, 0.25
 lock = threading.Lock()
+duck_wake = threading.Event()
+duck_until = 0.0  # time.monotonic() at which the music starts coming back
+duck_pos = 0.0    # 0 = the slider's level, 1 = fully ducked
 
 
 def pactl(*args):
@@ -71,7 +76,7 @@ def load_level():
 
 def save_level(level):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    # Replaced in one step: another thread may be reading it at the same moment.
+    # Replaced in one step: the fader may be reading it at the same moment.
     with open(STATE + '.tmp', 'w') as f:
         json.dump({'level': level}, f)
     os.replace(STATE + '.tmp', STATE)
@@ -85,6 +90,7 @@ def apply_levels():
     """
     with lock:
         level, playing = load_level(), False
+        music = round(level * (1 - (1 - DUCK_FACTOR) * duck_pos))
         streams = [(classify(props), index)
                    for index, props in parse_streams(pactl('list', 'sink-inputs'))]
         # Music first, so the last volume the sound server remembers for
@@ -94,7 +100,7 @@ def apply_levels():
                 continue
             playing = playing or kind == 'music'
             try:
-                pactl('set-sink-input-volume', index, f'{level if kind == "music" else 100}%')
+                pactl('set-sink-input-volume', index, f'{music if kind == "music" else 100}%')
             except subprocess.CalledProcessError:
                 pass  # the stream ended in between
         return playing
@@ -140,6 +146,42 @@ def now_playing():
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
 
+def duck(seconds):
+    """Duck the music for this many seconds from now; 0 brings it back."""
+    global duck_until
+    duck_until = time.monotonic() + seconds
+    duck_wake.set()
+
+
+def fade_step(elapsed):
+    """Move on by the last `elapsed` seconds; returns False once back to normal."""
+    global duck_pos
+    now = time.monotonic()
+    # The part of that time before duck_until fades down, the rest fades up.
+    down = max(0.0, min(elapsed, duck_until - (now - elapsed)))
+    pos = min(1.0, duck_pos + down / FADE_DOWN)
+    pos = max(0.0, pos - (elapsed - down) / FADE_UP)
+    if pos != duck_pos:
+        duck_pos = pos
+        try:
+            apply_levels()
+        except (OSError, subprocess.SubprocessError) as e:
+            print('fade:', e, file=sys.stderr)
+    return now < duck_until or duck_pos > 0
+
+
+def fader():
+    while True:
+        duck_wake.wait()
+        duck_wake.clear()
+        last, busy = time.monotonic(), True
+        while busy:
+            time.sleep(STEP)
+            # Timed by the clock: the pactl calls take time on top of the sleep.
+            now = time.monotonic()
+            busy, last = fade_step(now - last), now
+
+
 def watch():
     """Re-apply whenever a stream appears (next track, level-up alarm)."""
     while True:
@@ -175,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/media'):
+        elif url.path not in ('/volume', '/duck', '/media'):
             self.reply(404)
         else:
             return url
@@ -226,6 +268,14 @@ class Handler(BaseHTTPRequestHandler):
                 print('busctl:', e, file=sys.stderr)
                 self.reply(500)
             return
+        if url.path == '/duck':
+            seconds = parse_qs(url.query).get('seconds', [''])[0]
+            if not seconds.isdecimal() or int(seconds) > 60:
+                self.reply(400)
+                return
+            duck(int(seconds))
+            self.reply(204)
+            return
         value = parse_qs(url.query).get('level', [''])[0]
         if not value.isdecimal() or int(value) > 100:
             self.reply(400)
@@ -243,6 +293,7 @@ def main():
                   props.get('application.process.binary'), props.get('media.name'))
         return
     threading.Thread(target=watch, daemon=True).start()
+    threading.Thread(target=fader, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
 
 

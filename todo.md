@@ -20,7 +20,7 @@
 - [x] UBNT-NUC: update the helper for the half-volume fade (v1.316) — _added and done 2026-12-13_
 
 - [x] Remove all music ducking/fading around level changes, for a flat level baseline — _added and done 2026-12-14_
-- [ ] Tune the sound and fade timing from that baseline — _added 2026-12-14_
+- [ ] Tune the sound and fade timing from that baseline — _added 2026-12-14; so far: clacks 20% quieter; fade to 60% from 3s before the jingle, 5s down, 8s up_
 - [x] UBNT-NUC: update the helper to drop the unused fade code — _added and done 2026-12-14_
 
 ## Reliability (from the 2026-10-31 council review)
