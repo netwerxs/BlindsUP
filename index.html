@@ -759,6 +759,12 @@ body.no-touch .no-touch-only{display:flex;}
   font-size:1.1vh;font-weight:700;color:#000;flex-shrink:0;margin-top:0.15em;
 }
 .install-steps li b{color:#000;font-weight:700;}
+.helper-cmd{
+  width:100%;box-sizing:border-box;padding:1.2vh 1em;border-radius:8px;
+  background:rgba(0,0,0,0.08);color:#000;
+  font:1.5vh/1.5 ui-monospace,Menlo,Consolas,monospace;
+  word-break:break-all;user-select:all;cursor:text;
+}
 .install-note{
   font-size:1.5vh;font-weight:400;line-height:1.7;
   color:rgba(0,0,0,0.45);text-align:center;
@@ -927,6 +933,7 @@ body.split-open #rotate-prompt{display:none!important;}
     <div class="mb-dropdown">
       <button onclick="event.stopPropagation();closeAllMenus();openHelp();">How to Play</button>
       <button onclick="event.stopPropagation();closeAllMenus();openInstall();">Install</button>
+      <button id="btn-helper-install" onclick="event.stopPropagation();closeAllMenus();openHelperInstall();">Install YouTube Helper</button>
     </div>
   </div>
 </div>
@@ -1188,7 +1195,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.323';
+const VERSION='v1.324';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1430,6 +1437,43 @@ function openInstall(){
   }
   body.innerHTML=html;
   document.getElementById('install-overlay').classList.add('visible');
+}
+// The YouTube Helper (helper/) runs on the Linux machine itself, which a web
+// page can't set up on its own, so this hands over the one-line installer.
+const HELPER_RAW='https://raw.githubusercontent.com/netwerxs/BlindsUP/main/helper/';
+const HELPER_CMD='d=$(mktemp -d) && cd "$d" && curl -fsSLO '+HELPER_RAW+'install.sh -O '+HELPER_RAW+'blindsup-volume.py && sh install.sh';
+function openHelperInstall(){
+  const title=document.getElementById('install-title');
+  const body=document.getElementById('install-body');
+  title.textContent='Install YouTube Helper';
+  let html='';
+  if(!MUSIC_HOST){
+    html='<div class="install-note">The YouTube Helper only works on desktop Linux (it controls the music window\'s volume). Run this on the Linux machine that plays the music.</div>';
+  }else if(!elMusicVol.hidden){
+    html='<div class="install-note"><b>The helper is already running.</b> Run the command below again only to update it.</div>';
+  }
+  html+=`<ol class="install-steps">
+    <li>Open a <b>Terminal</b> on this computer and run the command below (no sudo needed)</li>
+    <li>Open <b>BlindsUP Music</b> from the app menu and sign in to YouTube Music</li>
+    <li>Come back here and choose <b>Game → Update</b></li>
+  </ol>
+  <div class="helper-cmd" onclick="event.stopPropagation()"></div>
+  <button class="pill-btn" onclick="copyHelperCmd(event)">Copy command</button>
+  <div class="install-note">Needs <b>pactl</b> and <b>chromium</b> installed.</div>`;
+  body.innerHTML=html;
+  body.querySelector('.helper-cmd').textContent=HELPER_CMD;
+  document.getElementById('install-overlay').classList.add('visible');
+}
+async function copyHelperCmd(e){
+  e.stopPropagation();
+  const btn=e.currentTarget;
+  try{await navigator.clipboard.writeText(HELPER_CMD);btn.textContent='Copied';}
+  catch(err){
+    const r=document.createRange();r.selectNodeContents(document.querySelector('.helper-cmd'));
+    const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+    btn.textContent='Press Ctrl+C';
+  }
+  setTimeout(()=>{btn.textContent='Copy command';},2000);
 }
 function closeInstall(){
   document.getElementById('install-overlay').classList.remove('visible');
