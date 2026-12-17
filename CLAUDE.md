@@ -130,6 +130,8 @@ All three of each notch's own corners are rounded too (same `16px` radius as the
 
 **Christmas lights** (`#xmas-lights`, timer screen only) are an SVG inside `#felt-frame` that `layoutLights()` rebuilds whenever `layoutFeltClip()` changes the felt outline: it walks the same `feltClipD()` outline (with tighter corners on a shallow menu notch) pulled 16px in onto the felt (just inside the wood border), so the string follows both notches. `stepLights()` (every 220ms) runs `LIGHT_SHOW` over three bulb groups: chase left, chase right, all solid for 4s, repeat (opacity only; off under reduced motion).
 
+**Snow** (`#snow`, a canvas under the lights) is drawn at 30fps by `drawSnow()` while the timer screen is up: wind-blown flakes clipped to the felt outline, plus drifts in the two bottom corners that reach full size after `SNOW_FILL_SEC`. Reduced motion shows the drifts only.
+
 **The version label** (`#mb-version`) is centered on the bottom wood border instead, in its own fixed `#bottom-bar` (not inside `#top-menubar`, since the bottom border belongs to each screen's own felt-frame rather than the shared top bar). `pointer-events:none` so it never intercepts the felt's swipe/click zones underneath it.
 
 ### Updates

@@ -633,6 +633,9 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 #xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass),
 #xmas-lights[data-lit="off"] :is(.glow,.glass){opacity:0.2;}
 
+/* SNOW — blowing flakes and corner drifts over the felt, under the lights. */
+#snow{position:absolute;left:0.25in;top:0.25in;pointer-events:none;z-index:7;}
+
 /* PAUSE — a translucent tap-to-resume layer over the felt (not the whole
    screen, so the top menu bar stays reachable) rather than navigating away
    to the menu screen. Sibling of #felt-surface inside #felt-frame (already
@@ -1057,6 +1060,7 @@ body.split-open #rotate-prompt{display:none!important;}
   </div>
   </div>
   </div>
+  <canvas id="snow" aria-hidden="true"></canvas>
   <svg id="xmas-lights" aria-hidden="true"></svg>
   <div id="pause-overlay" onclick="resumeGame()">
     <div class="pause-label pause-detail" id="pause-label">Paused</div>
@@ -1219,7 +1223,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.335';
+const VERSION='v1.336';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1369,6 +1373,58 @@ function flashOnBeat(){
   clearTimeout(beatOffTO);
   beatOffTO=setTimeout(()=>lights.dataset.lit='off',160);
 }
+
+// Snow: flakes blown across the felt in gusts, and drifts that build up in the
+// bottom corners, full size after SNOW_FILL_SEC on the timer screen.
+const SNOW_FILL_SEC=600,SNOW_FPS=30;
+const FLAKES=Array.from({length:160},()=>({x:Math.random(),y:Math.random(),
+  r:1+Math.random()*2.5,fall:0.03+Math.random()*0.07,drift:Math.random()*6.28}));
+let snowSecs=0;
+function drawDrift(ctx,w,h,side,grow){
+  const wide=w*0.17*(0.4+0.6*grow), tall=h*0.18*grow;
+  const x=f=>side<0?wide*f:w-wide*f;
+  ctx.beginPath();
+  ctx.moveTo(x(0),h);
+  ctx.lineTo(x(0),h-tall);
+  ctx.bezierCurveTo(x(0.2),h-tall*1.05, x(0.3),h-tall*0.45, x(0.5),h-tall*0.4);
+  ctx.bezierCurveTo(x(0.7),h-tall*0.35, x(0.75),h-tall*0.05, x(1),h);
+  ctx.closePath();
+  const g=ctx.createLinearGradient(0,h-tall,0,h);
+  g.addColorStop(0,'#ffffff');g.addColorStop(1,'#cfdcf0');
+  ctx.fillStyle=g;ctx.fill();
+}
+function drawSnow(){
+  if(!elApp.classList.contains('visible'))return;
+  const canvas=document.getElementById('snow');
+  const w=elFeltSurface.clientWidth,h=elFeltSurface.clientHeight;
+  if(!w||!h)return;
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const ctx=canvas.getContext('2d'),dt=1/SNOW_FPS;
+  snowSecs+=dt;
+  ctx.clearRect(0,0,w,h);
+  ctx.save();
+  // Same notched outline as the felt, so nothing lands on the menu or clock.
+  const outline=elFeltClipPath.getAttribute('d');
+  if(outline)ctx.clip(new Path2D(outline));
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    // Mostly a breeze to the right, with stronger gusts now and then.
+    const wind=0.06+0.05*Math.sin(snowSecs/3.1)+0.12*Math.max(0,Math.sin(snowSecs/7.3))**4;
+    ctx.fillStyle='rgba(255,255,255,0.7)';
+    ctx.beginPath();
+    for(const f of FLAKES){
+      f.x=(f.x+(wind*(0.5+f.r/3.5)+0.012*Math.sin(snowSecs*2+f.drift))*dt+1)%1;
+      f.y=(f.y+f.fall*dt)%1;
+      ctx.moveTo(f.x*w+f.r,f.y*h);
+      ctx.arc(f.x*w,f.y*h,f.r,0,6.2832);
+    }
+    ctx.fill();
+  }
+  const grow=Math.min(1,0.15+snowSecs/SNOW_FILL_SEC);
+  drawDrift(ctx,w,h,-1,grow);
+  drawDrift(ctx,w,h,1,grow);
+  ctx.restore();
+}
+setInterval(drawSnow,1000/SNOW_FPS);
 
 // Strings the Christmas lights around the felt: walks the felt outline,
 // pulled in onto the felt, just inside the wood border.
