@@ -1,4 +1,4 @@
-const CACHE = 'blindsup-static-v7';
+const CACHE = 'blindsup-static-v8';
 const STATIC = ['./index.html', './manifest.json', './icons/icon.svg', './santa/santa.mp4'];
 
 self.addEventListener('install', e => {

@@ -1218,7 +1218,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.331';
+const VERSION='v1.332';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3075,7 +3075,7 @@ async function musicSend(){
 // 8s back up) and brings the music back on its own after `seconds`, so nothing
 // can leave it stuck low. The fade down starts 3s before the level ends, and
 // the music stays down for the length of Santa's video.
-const DUCK_LEAD_SEC=3,DUCK_HOLD_SEC=9;
+const DUCK_LEAD_SEC=3,DUCK_HOLD_SEC=10;
 let duckJingleAt=0; // when the jingle being ducked for is due
 function musicDuck(seconds){
   if(!MUSIC_HOST)return;

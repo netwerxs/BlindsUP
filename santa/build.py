@@ -1,24 +1,19 @@
 """Builds santa.mp4: Santa bellows the blinds announcement, then rings a bell.
 
-Needs: pip install pillow imageio-ffmpeg piper-tts
-Usage: python build.py [voice] [output.mp4]
-The voice (a Piper model, see VOICES) is downloaded to ~/.cache/piper.
+Santa's voice is voice.mp3, next to this script.
+Needs: pip install pillow imageio-ffmpeg
 """
-import array, math, os, random, subprocess, sys, tempfile, wave
+import array, math, os, random, subprocess, tempfile, wave
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 HERE = os.path.dirname(os.path.abspath(__file__))
 RATE, FPS, W, H = 44100, 25, 1280, 720
-# (spoken text, caption, pause after in seconds)
-LINES = [("Hoe!", "HO!", 0.12), ("Hoe!", "HO! HO!", 0.12), ("Hoe!", "HO! HO! HO!", 0.35),
-         ("Merry Christmas!", "MERRY CHRISTMAS!", 0.35), ("The blinds are up!", "THE BLINDS ARE UP!", 0.5)]
+# (when it's said in voice.mp3, caption)
+LINES = [(0.0, "HO!"), (0.82, "HO! HO!"), (0.98, "HO! HO! HO!"),
+         (1.52, "MERRY CHRISTMAS!"), (3.9, "THE BLINDS ARE UP!")]
 BELL_SECS = 3.6
-VOICES = ["en_US-ryan-high", "en_US-joe-medium", "en_GB-alan-medium", "en_GB-northern_english_male-medium"]
-VOICE = sys.argv[1] if len(sys.argv) > 1 else VOICES[0]
-OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "santa.mp4")
-MODELS = os.path.join(os.path.expanduser("~"), ".cache", "piper")
 
 
 def read(path):
@@ -26,22 +21,11 @@ def read(path):
         return [s / 32768 for s in array.array("h", w.readframes(w.getnframes()))]
 
 
-def speak(text, tmp, n):
-    raw, deep = os.path.join(tmp, f"r{n}.wav"), os.path.join(tmp, f"d{n}.wav")
-    model = os.path.join(MODELS, VOICE + ".onnx")
-    if not os.path.exists(model):
-        os.makedirs(MODELS, exist_ok=True)
-        subprocess.run([sys.executable, "-I", "-m", "piper.download_voices",
-                        "--download-dir", MODELS, VOICE], check=True)
-    subprocess.run([sys.executable, "-I", "-m", "piper", "-m", model, "--length-scale", "1.15",
-                    "-f", raw], input=text, text=True, check=True, capture_output=True)
-    # A little deeper and fuller, like a big man calling across a room.
-    subprocess.run([FF, "-v", "error", "-y", "-i", raw, "-af",
-        f"aresample={RATE},asetrate={int(RATE*0.86)},aresample={RATE},atempo=1.08,"
-        "bass=g=5,aecho=0.8:0.7:40:0.15", "-ac", "1", "-c:a", "pcm_s16le", deep], check=True)
-    s = read(deep)
-    loud = [i for i, v in enumerate(s) if abs(v) > 0.015]
-    s = s[loud[0]:loud[-1] + 1]
+def voice(tmp):
+    wav = os.path.join(tmp, "v.wav")
+    subprocess.run([FF, "-v", "error", "-y", "-i", os.path.join(HERE, "voice.mp3"),
+                    "-ar", str(RATE), "-ac", "1", "-c:a", "pcm_s16le", wav], check=True)
+    s = read(wav)
     peak = max(map(abs, s))
     return [v * 0.95 / peak for v in s]
 
@@ -64,11 +48,9 @@ def bell(secs):
 
 
 def soundtrack(tmp):
-    audio, spans = [0.0] * int(0.4 * RATE), []
-    for n, (text, caption, pause) in enumerate(LINES):
-        s = speak(text, tmp, n)
-        spans.append((len(audio) / RATE, caption))
-        audio += s + [0.0] * int(pause * RATE)
+    lead = 0.4
+    audio = [0.0] * int(lead * RATE) + voice(tmp) + [0.0] * int(0.3 * RATE)
+    spans = [(lead + at, caption) for at, caption in LINES]
     bell_at = len(audio) / RATE
     audio += bell(BELL_SECS) + [0.0] * int(0.4 * RATE)
     return audio, spans, bell_at
@@ -167,7 +149,7 @@ def main():
         enc = subprocess.Popen([FF, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
             "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-            "-shortest", OUT], stdin=subprocess.PIPE)
+            "-shortest", os.path.join(HERE, "santa.mp4")], stdin=subprocess.PIPE)
         step = RATE // FPS
         for f in range(len(audio) // step):
             t = f / FPS
@@ -182,7 +164,7 @@ def main():
         enc.stdin.close()
         if enc.wait():
             raise SystemExit("ffmpeg failed")
-    print(f"{OUT}: {len(audio)/RATE:.1f}s, bell from {bell_at:.1f}s")
+    print(f"santa.mp4: {len(audio)/RATE:.1f}s, bell from {bell_at:.1f}s")
 
 
 main()
