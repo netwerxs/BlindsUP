@@ -621,16 +621,17 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 
 /* CHRISTMAS LIGHTS — a string of bulbs on the wood around the timer
    screen's felt, drawn by layoutLights() along the same notched outline as
-   the felt clip. Three staggered groups twinkle; only opacity animates, on
+   the felt clip. They chase and blink in three groups; only opacity changes, on
    its own layer, so the filtered felt underneath isn't repainted. */
 #xmas-lights{
   position:absolute;left:0.25in;top:0.25in;overflow:visible;
   pointer-events:none;z-index:9;will-change:transform;
 }
-#xmas-lights .glow,#xmas-lights .glass{animation:twinkle 2.4s ease-in-out infinite;}
-#xmas-lights .g1 .glow,#xmas-lights .g1 .glass{animation-delay:-0.8s;}
-#xmas-lights .g2 .glow,#xmas-lights .g2 .glass{animation-delay:-1.6s;}
-@keyframes twinkle{50%{opacity:0.35;}}
+/* One group lit at a time (chase), or all off (blink); see stepLights(). */
+#xmas-lights[data-lit="0"] g:not(.g0) :is(.glow,.glass),
+#xmas-lights[data-lit="1"] g:not(.g1) :is(.glow,.glass),
+#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass),
+#xmas-lights[data-lit="off"] :is(.glow,.glass){opacity:0.2;}
 
 /* PAUSE — a translucent tap-to-resume layer over the felt (not the whole
    screen, so the top menu bar stays reachable) rather than navigating away
@@ -1209,7 +1210,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.326';
+const VERSION='v1.327';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1335,6 +1336,20 @@ function layoutFeltClip(){
   layoutLights(w,h,feltClipD(w,h,menuW,menuH,clockW,clockH,Math.min(16,menuH/2)));
 }
 
+// Light show: chase left, chase right, then all blink a few times, repeat.
+// The groups run clockwise, so counting down moves the top string leftwards.
+const LIGHT_SHOW=[
+  ...Array.from({length:24},(_,i)=>2-i%3),
+  ...Array.from({length:24},(_,i)=>i%3),
+  ...Array.from({length:16},(_,i)=>i%4<2?'off':'all'),
+];
+let lightStep=0;
+function stepLights(){
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    document.getElementById('xmas-lights').dataset.lit=LIGHT_SHOW[lightStep++%LIGHT_SHOW.length];
+}
+setInterval(stepLights,220);
+
 // Strings the Christmas lights around the felt: walks the felt outline,
 // pushed out to the middle of the 0.25in wood border.
 const LIGHT_COLORS=['#ff3b30','#34d058','#2f8bff','#ffcc00','#ff4fd8'];
@@ -1352,7 +1367,7 @@ function layoutLights(w,h,d){
     const n=Math.hypot(b.x-a.x,b.y-a.y)||1, tx=(b.x-a.x)/n, ty=(b.y-a.y)/n;
     return {x:p.x+ty*off, y:p.y-tx*off, deg:Math.atan2(ty,tx)*180/Math.PI};
   };
-  const count=Math.round(len/110), step=len/count;
+  const count=Math.round(len/330)*3, step=len/count;
   // Cord: gently wavy, one half-wave between neighbouring bulbs.
   let cord='';
   for(let i=0;i<=count*8;i++){
