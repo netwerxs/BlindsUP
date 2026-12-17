@@ -1228,7 +1228,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.337';
+const VERSION='v1.338';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2438,8 +2438,17 @@ function playAlarm(){
 
 // The level-change cue: Santa's video, or the jingle if it can't be played.
 const elSanta=document.getElementById('santa');
+let santaWatch=null;
 function playSanta(){
   stopAlarm();
+  // A video can stick on a frame without ever reporting an error, so give up
+  // on one that stops moving, and ring the jingle if it never got going.
+  let seen=0;
+  santaWatch=setInterval(()=>{
+    const now=elSanta.currentTime;
+    if(now-seen<0.5){stopSanta();if(!seen)playAlarm();}
+    seen=now;
+  },3000);
   elSanta.currentTime=0;
   elSanta.classList.add('visible');
   elSanta.play().catch(e=>{
@@ -2448,6 +2457,7 @@ function playSanta(){
   });
 }
 function stopSanta(){
+  clearInterval(santaWatch);
   elSanta.pause();
   elSanta.classList.remove('visible');
 }
