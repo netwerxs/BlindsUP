@@ -619,7 +619,7 @@ html,body{width:100%;height:100%;
 body:has(#app.visible):not(.unlocked) #top-menubar{opacity:0.35;}
 body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 
-/* CHRISTMAS LIGHTS — a string of bulbs on the wood around the timer
+/* CHRISTMAS LIGHTS — a string of bulbs just inside the wood around the timer
    screen's felt, drawn by layoutLights() along the same notched outline as
    the felt clip. They chase in three groups; only opacity changes, on
    its own layer, so the filtered felt underneath isn't repainted. */
@@ -1218,7 +1218,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.332';
+const VERSION='v1.333';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1359,7 +1359,7 @@ function stepLights(){
 setInterval(stepLights,220);
 
 // Strings the Christmas lights around the felt: walks the felt outline,
-// pushed out to the middle of the 0.25in wood border.
+// pulled in onto the felt, just inside the wood border.
 const LIGHT_COLORS=['#ff3b30','#34d058','#2f8bff','#ffcc00','#ff4fd8'];
 function layoutLights(w,h,d){
   const svg=document.getElementById('xmas-lights');
@@ -1379,16 +1379,12 @@ function layoutLights(w,h,d){
   // Cord: gently wavy, one half-wave between neighbouring bulbs.
   let cord='';
   for(let i=0;i<=count*8;i++){
-    const q=at(i*step/8, 12+Math.sin(i*Math.PI/8)*(i%16<8?3:-3)*(i%8?1:0));
+    const q=at(i*step/8, -16+Math.sin(i*Math.PI/8)*(i%16<8?3:-3)*(i%8?1:0));
     cord+=(i?'L':'M')+q.x.toFixed(1)+' '+q.y.toFixed(1);
   }
-  // Leave the version label on the bottom border uncovered.
-  const ver=document.getElementById('mb-version').getBoundingClientRect(),
-        felt=elFeltSurface.getBoundingClientRect();
   let bulbs='';
   for(let i=0;i<count;i++){
-    const q=at(i*step,12), c=LIGHT_COLORS[i%LIGHT_COLORS.length];
-    if(q.y>h && q.x+felt.left>ver.left-30 && q.x+felt.left<ver.right+30)continue;
+    const q=at(i*step,-16), c=LIGHT_COLORS[i%LIGHT_COLORS.length];
     bulbs+=`<g class="g${i%3}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(q.deg+(i%2?40:-40)).toFixed(1)}) scale(3) translate(-6 0)">`+
       `<circle class="glow" cx="6" r="13" fill="url(#glow${i%LIGHT_COLORS.length})"/>`+
       `<rect x="-4" y="-3.5" width="6" height="7" rx="1" fill="#1d3b22"/>`+
