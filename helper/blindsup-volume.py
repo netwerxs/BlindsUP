@@ -9,7 +9,6 @@ blindsup-music profile; every other Chromium stream (BlindsUP) is held at 100%.
   blindsup-volume.py --list   show the audio streams and which one is music
 """
 import array
-import collections
 import json
 import math
 import os
@@ -26,8 +25,9 @@ PORT = 8765
 MARKER = 'blindsup-music'
 ORIGINS = os.environ.get('BLINDSUP_ORIGINS', 'https://netwerxs.github.io').split()
 STATE = os.path.expanduser('~/.config/blindsup-volume.json')
-RATE, BLOCK = 8000, 256  # beat detection: samples a second, samples per look
-BASS = 1 - math.exp(-2 * math.pi * 150 / RATE)  # low-pass at about 150 Hz
+RATE, BLOCK = 16000, 1024  # light levels: samples a second, samples per look
+# The middle of each of the five ranges, deep bass to high treble (Hz).
+CENTRES = (70, 250, 650, 1600, 5000)
 DUCK_FACTOR = 0.6  # ducked music plays at 60% of the slider's level
 FADE_DOWN, FADE_UP, STEP = 5.0, 8.0, 0.25
 lock = threading.Lock()
@@ -204,28 +204,40 @@ def watch():
         time.sleep(3)
 
 
-class Beat:
-    """Spots beats: a jump in bass energy well above the last second or so."""
+class Bands:
+    """How loud each of five frequency ranges is, 0-100 against its own recent peak."""
 
     def __init__(self):
-        self.low = 0.0
-        self.recent = collections.deque(maxlen=43)
-        self.since = 0  # blocks since the last beat
+        # One band-pass filter (standard biquad) per range.
+        self.coef, self.state = [], [[0.0] * 4 for _ in CENTRES]
+        for f in CENTRES:
+            w = 2 * math.pi * f / RATE
+            alpha = math.sin(w) / (2 * 1.4)
+            self.coef.append((alpha / (1 + alpha), -2 * math.cos(w) / (1 + alpha),
+                              (1 - alpha) / (1 + alpha)))
+        self.peak = [1.0] * 5
 
     def hear(self, samples):
-        total = 0.0
-        for x in samples:
-            self.low += BASS * (x - self.low)
-            total += self.low * self.low
-        energy = total / len(samples)
-        self.since += 1
-        usual = sum(self.recent) / len(self.recent) if self.recent else 0
-        self.recent.append(energy)
-        # At most one beat per ~0.3s, and nothing from near-silence.
-        if self.since > 9 and energy > 2000 and energy > 1.5 * usual:
-            self.since = 0
-            return True
-        return False
+        """The five levels for this stretch of sound, or None if it's silent."""
+        total = [0.0] * 5
+        for i, (b0, a1, a2) in enumerate(self.coef):
+            x1, x2, y1, y2 = self.state[i]
+            acc = 0.0
+            for x in samples:
+                y = b0 * (x - x2) - a1 * y1 - a2 * y2
+                x2, x1, y2, y1 = x1, x, y1, y
+                acc += y * y
+            self.state[i] = [x1, x2, y1, y2]
+            total[i] = acc
+        loud = [math.sqrt(t / len(samples)) for t in total]
+        if max(loud) < 30:
+            return None
+        levels = []
+        for i, value in enumerate(loud):
+            # The peak sags slowly, so a quiet song still fills the range.
+            self.peak[i] = max(value, self.peak[i] * 0.97, 100.0)
+            levels.append(round(100 * value / self.peak[i]))
+        return levels
 
 
 def music_stream():
@@ -236,10 +248,10 @@ def music_stream():
     return None
 
 
-def send_beats(out):
-    """Listen to the music alone and write an event per beat until the page goes."""
+def send_levels(out):
+    """Listen to the music alone and write its five levels until the page goes."""
     proc = index = None
-    beat, pending = Beat(), b''
+    bands, pending = Bands(), b''
     checked = pinged = 0.0
     try:
         while True:
@@ -266,8 +278,9 @@ def send_beats(out):
                 pending += os.read(proc.stdout.fileno(), BLOCK * 2)
                 while len(pending) >= BLOCK * 2:
                     block, pending = pending[:BLOCK * 2], pending[BLOCK * 2:]
-                    if beat.hear(array.array('h', block)):
-                        out.write(b'data: beat\n\n')
+                    levels = bands.hear(array.array('h', block))
+                    if levels:
+                        out.write(f'data: {",".join(map(str, levels))}\n\n'.encode())
                         out.flush()
     finally:
         if proc:
@@ -276,7 +289,7 @@ def send_beats(out):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def stream_beats(self):
+    def stream_levels(self):
         self.send_response(200)
         self.send_header('Access-Control-Allow-Origin', self.headers.get('Origin'))
         self.send_header('Vary', 'Origin')
@@ -284,11 +297,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
         try:
-            send_beats(self.wfile)
+            send_levels(self.wfile)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except (OSError, subprocess.SubprocessError) as e:
-            print('beat:', e, file=sys.stderr)
+            print('levels:', e, file=sys.stderr)
 
 
     def reply(self, code, body=None):
@@ -309,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/duck', '/media', '/beat'):
+        elif url.path not in ('/volume', '/duck', '/media', '/levels'):
             self.reply(404)
         else:
             return url
@@ -336,8 +349,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == '/volume':
             self.handle_volume()
-        elif url.path == '/beat':
-            self.stream_beats()
+        elif url.path == '/levels':
+            self.stream_levels()
         elif url.path == '/media':
             try:
                 self.reply(200, now_playing())

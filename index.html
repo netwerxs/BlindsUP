@@ -627,11 +627,16 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
   position:absolute;left:0.25in;top:0.25in;overflow:visible;
   pointer-events:none;z-index:9;will-change:transform;
 }
-/* One group lit at a time (chase), or all on/off (the beat); see stepLights(). */
+/* One group lit at a time (chase), or all on; see stepLights(). While music
+   plays, each colour follows its own frequency range; see showLevels(). */
 #xmas-lights[data-lit="0"] g:not(.g0) :is(.glow,.glass),
 #xmas-lights[data-lit="1"] g:not(.g1) :is(.glow,.glass),
-#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass),
-#xmas-lights[data-lit="off"] :is(.glow,.glass){opacity:0.2;}
+#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass){opacity:0.2;}
+#xmas-lights[data-lit="music"] .b0 :is(.glow,.glass){opacity:var(--b0);}
+#xmas-lights[data-lit="music"] .b1 :is(.glow,.glass){opacity:var(--b1);}
+#xmas-lights[data-lit="music"] .b2 :is(.glow,.glass){opacity:var(--b2);}
+#xmas-lights[data-lit="music"] .b3 :is(.glow,.glass){opacity:var(--b3);}
+#xmas-lights[data-lit="music"] .b4 :is(.glow,.glass){opacity:var(--b4);}
 
 /* SNOW — blowing flakes and corner drifts over the felt, under the lights. */
 #snow{position:absolute;left:0.25in;top:0.25in;pointer-events:none;z-index:7;}
@@ -1223,7 +1228,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.336';
+const VERSION='v1.337';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1358,20 +1363,21 @@ const LIGHT_SHOW=[
 ];
 let lightStep=0;
 function stepLights(){
-  if(Date.now()-lastBeat<2000)return;     // the music is driving them
+  if(Date.now()-lastSound<2000)return;     // the music is driving them
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     document.getElementById('xmas-lights').dataset.lit=LIGHT_SHOW[lightStep++%LIGHT_SHOW.length];
 }
 setInterval(stepLights,220);
-// While the helper hears music, every beat flashes the whole string instead.
-let lastBeat=0,beatOffTO=null;
-function flashOnBeat(){
+// While the helper hears music, each colour's brightness is the level of its
+// own frequency range.
+let lastSound=0;
+function showLevels(e){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const lights=document.getElementById('xmas-lights');
-  lastBeat=Date.now();
-  lights.dataset.lit='all';
-  clearTimeout(beatOffTO);
-  beatOffTO=setTimeout(()=>lights.dataset.lit='off',160);
+  lastSound=Date.now();
+  e.data.split(',').forEach((level,i)=>
+    lights.style.setProperty('--b'+i,(0.12+0.88*(level/100)**2).toFixed(2)));
+  lights.dataset.lit='music';
 }
 
 // Snow: flakes blown across the felt in gusts, and drifts that build up in the
@@ -1428,7 +1434,8 @@ setInterval(drawSnow,1000/SNOW_FPS);
 
 // Strings the Christmas lights around the felt: walks the felt outline,
 // pulled in onto the felt, just inside the wood border.
-const LIGHT_COLORS=['#ff3b30','#34d058','#2f8bff','#ffcc00','#ff4fd8'];
+// In frequency order: red is deep bass, then yellow, green, blue, pink for treble.
+const LIGHT_COLORS=['#ff3b30','#ffcc00','#34d058','#2f8bff','#ff4fd8'];
 function layoutLights(w,h,d){
   const svg=document.getElementById('xmas-lights');
   svg.setAttribute('width',w); svg.setAttribute('height',h);
@@ -1453,7 +1460,7 @@ function layoutLights(w,h,d){
   let bulbs='';
   for(let i=0;i<count;i++){
     const q=at(i*step,-16), c=LIGHT_COLORS[i%LIGHT_COLORS.length];
-    bulbs+=`<g class="g${i%3}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(q.deg+(i%2?40:-40)).toFixed(1)}) scale(3) translate(-6 0)">`+
+    bulbs+=`<g class="g${i%3} b${i%LIGHT_COLORS.length}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(q.deg+(i%2?40:-40)).toFixed(1)}) scale(3) translate(-6 0)">`+
       `<circle class="glow" cx="6" r="13" fill="url(#glow${i%LIGHT_COLORS.length})"/>`+
       `<rect x="-4" y="-3.5" width="6" height="7" rx="1" fill="#1d3b22"/>`+
       `<path class="glass" d="M2 -4C9 -8 15 -3 18 0C15 3 9 8 2 4Z" fill="${c}"/>`+
@@ -3165,18 +3172,18 @@ async function showTrack(){
   if(elNowPlaying.textContent!==text)elNowPlaying.textContent=text;
 }
 if(MUSIC_HOST)setInterval(showTrack,3000);
-// Beats from the helper, only while the timer screen is showing. An older
+// Sound levels from the helper, only while the timer screen is showing. An older
 // helper answers 404, which closes the source until the next try.
-let beatSource=null;
-function listenForBeat(){
+let levelSource=null;
+function listenForLevels(){
   const wanted=!elMusicVol.hidden&&elApp.classList.contains('visible');
-  if(!wanted){if(beatSource){beatSource.close();beatSource=null;}return;}
-  if(beatSource)return;
-  beatSource=new EventSource(MUSIC_URL.replace('volume','beat'));
-  beatSource.onmessage=flashOnBeat;
-  beatSource.onerror=()=>{beatSource.close();beatSource=null;};
+  if(!wanted){if(levelSource){levelSource.close();levelSource=null;}return;}
+  if(levelSource)return;
+  levelSource=new EventSource(MUSIC_URL.replace('volume','levels'));
+  levelSource.onmessage=showLevels;
+  levelSource.onerror=()=>{levelSource.close();levelSource=null;};
 }
-if(MUSIC_HOST)setInterval(listenForBeat,3000);
+if(MUSIC_HOST)setInterval(listenForLevels,3000);
 elMusicRange.addEventListener('input',musicSend);
 // Keep drags and clicks from also adjusting the time underneath, and give up
 // focus so the arrow keys go back to level/time.
