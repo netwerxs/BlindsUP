@@ -621,17 +621,16 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 
 /* CHRISTMAS LIGHTS — a string of bulbs on the wood around the timer
    screen's felt, drawn by layoutLights() along the same notched outline as
-   the felt clip. They chase and blink in three groups; only opacity changes, on
+   the felt clip. They chase in three groups; only opacity changes, on
    its own layer, so the filtered felt underneath isn't repainted. */
 #xmas-lights{
   position:absolute;left:0.25in;top:0.25in;overflow:visible;
   pointer-events:none;z-index:9;will-change:transform;
 }
-/* One group lit at a time (chase), or all off (blink); see stepLights(). */
+/* One group lit at a time (chase), or all on; see stepLights(). */
 #xmas-lights[data-lit="0"] g:not(.g0) :is(.glow,.glass),
 #xmas-lights[data-lit="1"] g:not(.g1) :is(.glow,.glass),
-#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass),
-#xmas-lights[data-lit="off"] :is(.glow,.glass){opacity:0.2;}
+#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass){opacity:0.2;}
 
 /* PAUSE — a translucent tap-to-resume layer over the felt (not the whole
    screen, so the top menu bar stays reachable) rather than navigating away
@@ -1210,7 +1209,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.327';
+const VERSION='v1.328';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1336,12 +1335,12 @@ function layoutFeltClip(){
   layoutLights(w,h,feltClipD(w,h,menuW,menuH,clockW,clockH,Math.min(16,menuH/2)));
 }
 
-// Light show: chase left, chase right, then all blink a few times, repeat.
+// Light show: chase left, chase right, then all on solid, repeat.
 // The groups run clockwise, so counting down moves the top string leftwards.
 const LIGHT_SHOW=[
   ...Array.from({length:24},(_,i)=>2-i%3),
   ...Array.from({length:24},(_,i)=>i%3),
-  ...Array.from({length:16},(_,i)=>i%4<2?'off':'all'),
+  ...Array(18).fill('all'),                  // solid for 4s
 ];
 let lightStep=0;
 function stepLights(){
