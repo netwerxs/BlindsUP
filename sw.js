@@ -1,5 +1,5 @@
-const CACHE = 'blindsup-static-v6';
-const STATIC = ['./index.html', './manifest.json', './icons/icon.svg'];
+const CACHE = 'blindsup-static-v7';
+const STATIC = ['./index.html', './manifest.json', './icons/icon.svg', './santa/santa.mp4'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(STATIC)));
@@ -59,6 +59,23 @@ self.addEventListener('fetch', e => {
   // soft instead of throwing an uncaught rejection into respondWith.
   e.respondWith((async () => {
     const cached = await caches.match(e.request);
+    const range = e.request.headers.get('range');
+    if (cached && range) {
+      // Video players ask for byte ranges, and Safari won't accept the whole
+      // file in reply, so cut the requested part out of the cached copy.
+      const buf = await cached.arrayBuffer();
+      const [, from, to] = /bytes=(\d+)-(\d*)/.exec(range) || [, 0, ''];
+      const start = Number(from);
+      const end = to ? Math.min(Number(to), buf.byteLength - 1) : buf.byteLength - 1;
+      return new Response(buf.slice(start, end + 1), {
+        status: 206,
+        headers: {
+          'Content-Type': cached.headers.get('Content-Type') || 'video/mp4',
+          'Content-Range': `bytes ${start}-${end}/${buf.byteLength}`,
+          'Content-Length': String(end - start + 1),
+        },
+      });
+    }
     if (cached) return cached;
     // Navigations (e.g. launching from the home-screen icon via manifest
     // start_url ".") resolve to the directory URL, not literally

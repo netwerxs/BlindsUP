@@ -662,6 +662,13 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
   color:rgba(255,255,255,0.7);
 }
 
+/* SANTA — the level-change video, full screen until it ends or is tapped. */
+#santa{
+  display:none;position:fixed;inset:0;width:100%;height:100%;z-index:50;
+  object-fit:contain;background:#0d1b3d;cursor:pointer;
+}
+#santa.visible{display:block;}
+
 /* ANNOUNCE */
 #announce{
   display:none;position:fixed;inset:0;background:#2e8b57;z-index:50;
@@ -1076,6 +1083,8 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 </div>
 
+<video id="santa" src="santa/santa.mp4" preload="auto" playsinline onclick="stopSanta()" onended="stopSanta()"></video>
+
 <!-- HELP -->
 <div id="help-overlay" class="overlay" onclick="closeHelp()">
   <div class="help-title">How to Play</div>
@@ -1209,7 +1218,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.329';
+const VERSION='v1.330';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2356,7 +2365,30 @@ function playAlarm(){
   setTimeout(()=>{lick.dispose();disposeBells();},(Math.max(lick.end,lead+1.2+4)+2.5)*1000);
 }
 
+// The level-change cue: Santa's video, or the jingle if it can't be played.
+const elSanta=document.getElementById('santa');
+function playSanta(){
+  stopAlarm();
+  elSanta.currentTime=0;
+  elSanta.classList.add('visible');
+  elSanta.play().catch(e=>{
+    if(e.name==='AbortError')return;      // stopped before it started
+    stopSanta();playAlarm();
+  });
+}
+function stopSanta(){
+  elSanta.pause();
+  elSanta.classList.remove('visible');
+}
+// iOS only lets a video play with sound later if it was first started inside
+// a tap, so start and immediately stop it on the first one.
+document.addEventListener('click',()=>{
+  elSanta.play().catch(()=>{});
+  elSanta.pause();
+},{capture:true,once:true});
+
 function stopAlarm(){
+  stopSanta();
   alarmTimeouts.forEach(clearTimeout);alarmTimeouts=[];
   alarmNodes.forEach(n=>{try{n.stop();}catch(e){}});alarmNodes=[];
 }
@@ -2890,10 +2922,10 @@ function adjustTime(dir){ // +1 = add one minute (Rewind), -1 = subtract one min
 }
 
 // Auto-advancing to the next level no longer shows the fullscreen
-// "Blinds Up" overlay — just the alarm chime plus a quick flash on the
-// blind numerals, so the countdown screen itself never gets interrupted.
+// "Blinds Up" overlay — Santa's video covers the screen while the countdown
+// carries on underneath, plus a quick flash on the blind numerals.
 function levelUpCue(){
-  playAlarm();
+  playSanta();
   elBlindInner.classList.add('flash');
   setTimeout(()=>elBlindInner.classList.remove('flash'),300);
 }
@@ -3039,11 +3071,11 @@ async function musicSend(){
   }catch(e){musicWanted=null;elMusicVol.hidden=true;}
   musicSending=false;
 }
-// Music ducking around the jingle. The helper does the fading (5s down to 60%,
+// Music ducking around the level change. The helper does the fading (5s down to 60%,
 // 8s back up) and brings the music back on its own after `seconds`, so nothing
-// can leave it stuck low. The fade down starts 3s before the jingle and ends
-// 2s into it.
-const DUCK_LEAD_SEC=3,DUCK_HOLD_SEC=2;
+// can leave it stuck low. The fade down starts 3s before the level ends, and
+// the music stays down for the length of Santa's video.
+const DUCK_LEAD_SEC=3,DUCK_HOLD_SEC=9;
 let duckJingleAt=0; // when the jingle being ducked for is due
 function musicDuck(seconds){
   if(!MUSIC_HOST)return;
