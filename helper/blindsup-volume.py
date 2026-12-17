@@ -8,9 +8,13 @@ blindsup-music profile; every other Chromium stream (BlindsUP) is held at 100%.
   blindsup-volume.py          serve
   blindsup-volume.py --list   show the audio streams and which one is music
 """
+import array
+import collections
 import json
+import math
 import os
 import re
+import select
 import subprocess
 import sys
 import threading
@@ -22,6 +26,8 @@ PORT = 8765
 MARKER = 'blindsup-music'
 ORIGINS = os.environ.get('BLINDSUP_ORIGINS', 'https://netwerxs.github.io').split()
 STATE = os.path.expanduser('~/.config/blindsup-volume.json')
+RATE, BLOCK = 8000, 256  # beat detection: samples a second, samples per look
+BASS = 1 - math.exp(-2 * math.pi * 150 / RATE)  # low-pass at about 150 Hz
 DUCK_FACTOR = 0.6  # ducked music plays at 60% of the slider's level
 FADE_DOWN, FADE_UP, STEP = 5.0, 8.0, 0.25
 lock = threading.Lock()
@@ -198,7 +204,93 @@ def watch():
         time.sleep(3)
 
 
+class Beat:
+    """Spots beats: a jump in bass energy well above the last second or so."""
+
+    def __init__(self):
+        self.low = 0.0
+        self.recent = collections.deque(maxlen=43)
+        self.since = 0  # blocks since the last beat
+
+    def hear(self, samples):
+        total = 0.0
+        for x in samples:
+            self.low += BASS * (x - self.low)
+            total += self.low * self.low
+        energy = total / len(samples)
+        self.since += 1
+        usual = sum(self.recent) / len(self.recent) if self.recent else 0
+        self.recent.append(energy)
+        # At most one beat per ~0.3s, and nothing from near-silence.
+        if self.since > 9 and energy > 2000 and energy > 1.5 * usual:
+            self.since = 0
+            return True
+        return False
+
+
+def music_stream():
+    """The sound server's index for the music's stream, or None."""
+    for index, props in parse_streams(pactl('list', 'sink-inputs')):
+        if classify(props) == 'music':
+            return index
+    return None
+
+
+def send_beats(out):
+    """Listen to the music alone and write an event per beat until the page goes."""
+    proc = index = None
+    beat, pending = Beat(), b''
+    checked = pinged = 0.0
+    try:
+        while True:
+            now = time.monotonic()
+            if now - checked > 2:  # a new track can mean a new stream
+                checked, found = now, music_stream()
+                if found != index or (proc and proc.poll() is not None):
+                    if proc:
+                        proc.kill()
+                        proc.wait()
+                    index, proc, pending = found, None, b''
+                    if index is not None:
+                        proc = subprocess.Popen(
+                            ['parec', f'--monitor-stream={index}', '--format=s16le',
+                             f'--rate={RATE}', '--channels=1', '--latency-msec=30', '--raw'],
+                            stdout=subprocess.PIPE, bufsize=0)
+            if now - pinged > 1:  # also how a closed page is noticed
+                pinged = now
+                out.write(b': ping\n\n')
+                out.flush()
+            if not proc:
+                time.sleep(0.5)
+            elif select.select([proc.stdout], [], [], 0.5)[0]:
+                pending += os.read(proc.stdout.fileno(), BLOCK * 2)
+                while len(pending) >= BLOCK * 2:
+                    block, pending = pending[:BLOCK * 2], pending[BLOCK * 2:]
+                    if beat.hear(array.array('h', block)):
+                        out.write(b'data: beat\n\n')
+                        out.flush()
+    finally:
+        if proc:
+            proc.kill()
+            proc.wait()
+
+
 class Handler(BaseHTTPRequestHandler):
+    def stream_beats(self):
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin', self.headers.get('Origin'))
+        self.send_header('Vary', 'Origin')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        try:
+            send_beats(self.wfile)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except (OSError, subprocess.SubprocessError) as e:
+            print('beat:', e, file=sys.stderr)
+
+
     def reply(self, code, body=None):
         data = json.dumps(body).encode() if body is not None else b''
         self.send_response(code)
@@ -217,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/duck', '/media'):
+        elif url.path not in ('/volume', '/duck', '/media', '/beat'):
             self.reply(404)
         else:
             return url
@@ -244,6 +336,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == '/volume':
             self.handle_volume()
+        elif url.path == '/beat':
+            self.stream_beats()
         elif url.path == '/media':
             try:
                 self.reply(200, now_playing())

@@ -627,10 +627,11 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
   position:absolute;left:0.25in;top:0.25in;overflow:visible;
   pointer-events:none;z-index:9;will-change:transform;
 }
-/* One group lit at a time (chase), or all on; see stepLights(). */
+/* One group lit at a time (chase), or all on/off (the beat); see stepLights(). */
 #xmas-lights[data-lit="0"] g:not(.g0) :is(.glow,.glass),
 #xmas-lights[data-lit="1"] g:not(.g1) :is(.glow,.glass),
-#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass){opacity:0.2;}
+#xmas-lights[data-lit="2"] g:not(.g2) :is(.glow,.glass),
+#xmas-lights[data-lit="off"] :is(.glow,.glass){opacity:0.2;}
 
 /* PAUSE — a translucent tap-to-resume layer over the felt (not the whole
    screen, so the top menu bar stays reachable) rather than navigating away
@@ -1218,7 +1219,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.334';
+const VERSION='v1.335';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1353,10 +1354,21 @@ const LIGHT_SHOW=[
 ];
 let lightStep=0;
 function stepLights(){
+  if(Date.now()-lastBeat<2000)return;     // the music is driving them
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     document.getElementById('xmas-lights').dataset.lit=LIGHT_SHOW[lightStep++%LIGHT_SHOW.length];
 }
 setInterval(stepLights,220);
+// While the helper hears music, every beat flashes the whole string instead.
+let lastBeat=0,beatOffTO=null;
+function flashOnBeat(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const lights=document.getElementById('xmas-lights');
+  lastBeat=Date.now();
+  lights.dataset.lit='all';
+  clearTimeout(beatOffTO);
+  beatOffTO=setTimeout(()=>lights.dataset.lit='off',160);
+}
 
 // Strings the Christmas lights around the felt: walks the felt outline,
 // pulled in onto the felt, just inside the wood border.
@@ -3097,6 +3109,18 @@ async function showTrack(){
   if(elNowPlaying.textContent!==text)elNowPlaying.textContent=text;
 }
 if(MUSIC_HOST)setInterval(showTrack,3000);
+// Beats from the helper, only while the timer screen is showing. An older
+// helper answers 404, which closes the source until the next try.
+let beatSource=null;
+function listenForBeat(){
+  const wanted=!elMusicVol.hidden&&elApp.classList.contains('visible');
+  if(!wanted){if(beatSource){beatSource.close();beatSource=null;}return;}
+  if(beatSource)return;
+  beatSource=new EventSource(MUSIC_URL.replace('volume','beat'));
+  beatSource.onmessage=flashOnBeat;
+  beatSource.onerror=()=>{beatSource.close();beatSource=null;};
+}
+if(MUSIC_HOST)setInterval(listenForBeat,3000);
 elMusicRange.addEventListener('input',musicSend);
 // Keep drags and clicks from also adjusting the time underneath, and give up
 // focus so the arrow keys go back to level/time.
