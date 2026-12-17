@@ -1209,7 +1209,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.325';
+const VERSION='v1.326';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1352,7 +1352,7 @@ function layoutLights(w,h,d){
     const n=Math.hypot(b.x-a.x,b.y-a.y)||1, tx=(b.x-a.x)/n, ty=(b.y-a.y)/n;
     return {x:p.x+ty*off, y:p.y-tx*off, deg:Math.atan2(ty,tx)*180/Math.PI};
   };
-  const count=Math.round(len/46), step=len/count;
+  const count=Math.round(len/110), step=len/count;
   // Cord: gently wavy, one half-wave between neighbouring bulbs.
   let cord='';
   for(let i=0;i<=count*8;i++){
@@ -1365,8 +1365,8 @@ function layoutLights(w,h,d){
   let bulbs='';
   for(let i=0;i<count;i++){
     const q=at(i*step,12), c=LIGHT_COLORS[i%LIGHT_COLORS.length];
-    if(q.y>h && q.x+felt.left>ver.left-14 && q.x+felt.left<ver.right+14)continue;
-    bulbs+=`<g class="g${i%3}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(q.deg+(i%2?40:-40)).toFixed(1)})">`+
+    if(q.y>h && q.x+felt.left>ver.left-30 && q.x+felt.left<ver.right+30)continue;
+    bulbs+=`<g class="g${i%3}" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(q.deg+(i%2?40:-40)).toFixed(1)}) scale(3) translate(-6 0)">`+
       `<circle class="glow" cx="6" r="13" fill="url(#glow${i%LIGHT_COLORS.length})"/>`+
       `<rect x="-4" y="-3.5" width="6" height="7" rx="1" fill="#1d3b22"/>`+
       `<path class="glass" d="M2 -4C9 -8 15 -3 18 0C15 3 9 8 2 4Z" fill="${c}"/>`+
@@ -1375,7 +1375,7 @@ function layoutLights(w,h,d){
   const defs=LIGHT_COLORS.map((c,i)=>`<radialGradient id="glow${i}">`+
     `<stop offset="0" stop-color="${c}" stop-opacity="0.75"/>`+
     `<stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('');
-  svg.innerHTML=`<defs>${defs}</defs><path d="${cord}" fill="none" stroke="#1d3b22" stroke-width="2"/>${bulbs}`;
+  svg.innerHTML=`<defs>${defs}</defs><path d="${cord}" fill="none" stroke="#1d3b22" stroke-width="4"/>${bulbs}`;
 }
 
 // Same notched clip as the timer screen's felt (see layoutFeltClip), so the
