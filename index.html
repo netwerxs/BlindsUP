@@ -1233,7 +1233,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.347';
+const VERSION='v1.348';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2346,8 +2346,19 @@ document.addEventListener('touchstart',function unlockAudio(){
 },{once:true,passive:true});
 
 // ZzFX ~ adapted from v1.3.2 by Frank Force (MIT)
-function zzfx(vol=1,randomness=.05,frequency=220,attack=0,sustain=0,release=.1,shape=0,shapeCurve=1,slide=0,deltaSlide=0,pitchJump=0,pitchJumpTime=0,repeatTime=0,noise=0,modulation=0,bitCrush=0,delay=0,sustainVolume=1,decay=0,tremolo=0){
-  const ctx=getCtx(),R=44100,PI2=Math.PI*2,abs=Math.abs,sign=v=>v<0?-1:1;
+function zzfx(...a){
+  const ctx=getCtx(),buf=zzfxBuffer(ctx,...a);
+  const src=ctx.createBufferSource();
+  src.buffer=buf;src.connect(ctx.destination);
+  // Chrome auto-suspends an idle AudioContext to save power; getCtx()'s resume()
+  // above is fire-and-forget, so after a long silent gap (e.g. the ~10min between
+  // a level's opening jingle and its 11-second wood clack) the context can still
+  // be 'suspended' here — starting on it would silently drop the sound.
+  if(ctx.state==='running')src.start();else ctx.resume().then(()=>src.start()).catch(()=>{});
+  return src;
+}
+function zzfxBuffer(ctx,vol=1,randomness=.05,frequency=220,attack=0,sustain=0,release=.1,shape=0,shapeCurve=1,slide=0,deltaSlide=0,pitchJump=0,pitchJumpTime=0,repeatTime=0,noise=0,modulation=0,bitCrush=0,delay=0,sustainVolume=1,decay=0,tremolo=0){
+  const R=44100,PI2=Math.PI*2,abs=Math.abs,sign=v=>v<0?-1:1;
   let startSlide=slide*=500*PI2/R/R,
       startFreq=frequency*=(1+randomness*2*Math.random()-randomness)*PI2/R,
       modOffset=0,rep=0,crush=0,jump=1,t=0,i=0,s=0,f,b=[];
@@ -2377,14 +2388,7 @@ function zzfx(vol=1,randomness=.05,frequency=220,attack=0,sustain=0,release=.1,s
   }
   const buf=ctx.createBuffer(1,b.length,R),data=buf.getChannelData(0);
   for(let j=0;j<b.length;j++)data[j]=b[j]*vol;
-  const src=ctx.createBufferSource();
-  src.buffer=buf;src.connect(ctx.destination);
-  // Chrome auto-suspends an idle AudioContext to save power; getCtx()'s resume()
-  // above is fire-and-forget, so after a long silent gap (e.g. the ~10min between
-  // a level's opening jingle and its 11-second wood clack) the context can still
-  // be 'suspended' here — starting on it would silently drop the sound.
-  if(ctx.state==='running')src.start();else ctx.resume().then(()=>src.start()).catch(()=>{});
-  return src;
+  return buf;
 }
 
 // Generated room reverb (decaying stereo noise) — built once, no asset file.
@@ -2508,11 +2512,21 @@ function stopPauseAlarm(){
 
 // Two wooden dowels struck together, three times, 600ms apart. Fired once at
 // the 11-second mark of the countdown.
+// One identical pre-rendered strike (no random pitch), all three scheduled on the
+// audio clock so main-thread jitter can't make the spacing uneven.
+let clackBuf=null;
 function playWoodClack(){
-  const strike=()=>zzfx(.88,0.05,2000,0,0,.05,3,1,0,0,0,0,0,.6,0,0,0,1,.01,0);
-  strike();
-  alarmTimeouts.push(setTimeout(strike,600));
-  alarmTimeouts.push(setTimeout(strike,1200));
+  const ctx=getCtx();
+  if(!clackBuf||clackBuf.sampleRate!==44100)clackBuf=zzfxBuffer(ctx,.88,0,2000,0,0,.05,3,1,0,0,0,0,0,.6,0,0,0,1,.01,0);
+  const go=()=>{
+    const t0=ctx.currentTime+.05;
+    [0,.6,1.2].forEach(d=>{
+      const src=ctx.createBufferSource();
+      src.buffer=clackBuf;src.connect(ctx.destination);
+      src.start(t0+d);alarmNodes.push(src);
+    });
+  };
+  if(ctx.state==='running')go();else ctx.resume().then(go).catch(()=>{});
 }
 
 // A loud, buzzy ~0.2s square-wave tone with a fast tremolo warble, for gauging
@@ -2814,6 +2828,7 @@ function resumeGame(){
   enterRunningState();
 }
 
+let clackedKey=''; // one clack per countdown run, however often tick() lands on 11
 function tick(){
   if(!running||paused||advancing)return;
   const elapsed=(Date.now()-launchWall)/1000;
@@ -2822,7 +2837,7 @@ function tick(){
   // Wake the AudioContext a few seconds early so it's already 'running' by the
   // time the wood clacks fire — avoids the resume() round-trip landing late.
   if(remSec===15)getCtx();
-  if(remSec===11)playWoodClack();
+  if(remSec===11&&clackedKey!==launchWall+'|'+level){clackedKey=launchWall+'|'+level;playWoodClack();}
   if(remSec<=0&&!advancing){
     if(level===5){
       // Level 5 (500/1000) is followed by a break: freeze the countdown, show
