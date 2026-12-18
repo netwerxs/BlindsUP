@@ -1233,7 +1233,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.346';
+const VERSION='v1.347';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3207,6 +3207,15 @@ elMusicRange.addEventListener('input',musicSend);
 ['mousedown','mouseup','touchstart','touchend','click'].forEach(type=>
   elMusicVol.addEventListener(type,e=>e.stopPropagation()));
 elMusicRange.addEventListener('change',()=>elMusicRange.blur());
+// [ and ] step the music volume down/up, like the slider (works while locked).
+document.addEventListener('keydown',e=>{
+  if(e.key!=='['&&e.key!==']')return;
+  if(elMusicVol.hidden||!elApp.classList.contains('visible'))return;
+  if(e.target.closest&&e.target.closest('input:not([type=range]),textarea'))return;
+  const v=Math.max(0,Math.min(100,+elMusicRange.value+(e.key===']'?5:-5)));
+  elMusicRange.value=v;
+  musicSend();
+});
 musicSync();
 
 // Ensure audio is unlocked before showing the menu; only prompt if needed
