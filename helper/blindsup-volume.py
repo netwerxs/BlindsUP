@@ -264,9 +264,14 @@ def align_music(remaining):
             align_reset(find_player(), 'Next' if late else 'Play')
             return {'status': 'none'}
         align['seen'] = time.monotonic()
-        align['deadline'] = align['seen'] + remaining
+        if not align['held']:  # a held song waits for its own level change, not the next one's
+            align['deadline'] = align['seen'] + remaining
         align_step()
         return {'status': align['status']}
+
+
+def align_status():
+    return {'status': align['status']}
 
 
 def align_loop():
@@ -480,6 +485,8 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_volume()
         elif url.path == '/levels':
             self.stream_levels()
+        elif url.path == '/sync':
+            self.reply(200, align_status())
         elif url.path == '/media':
             try:
                 self.reply(200, now_playing())

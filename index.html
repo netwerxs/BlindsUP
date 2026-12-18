@@ -1233,7 +1233,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.344';
+const VERSION='v1.345';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2823,7 +2823,6 @@ function tick(){
   // time the wood clacks fire — avoids the resume() round-trip landing late.
   if(remSec===15)getCtx();
   if(remSec===11)playWoodClack();
-  if(remSec>0&&Date.now()-alignAt>=5000){alignAt=Date.now();musicAlign(remSec);}
   if(remSec<=0&&!advancing){
     if(level===5){
       // Level 5 (500/1000) is followed by a break: freeze the countdown, show
@@ -3157,17 +3156,23 @@ async function musicSend(){
 // The countdown was paused, reset or changed: the helper stops lining the music up
 // with it (and lets go of a song it was holding back).
 function cancelPreDuck(){
-  alignAt=0;musicAlign(0);
+  musicAlign(0);
 }
 // Tell the helper how long the level has left, so the song playing at the end
 // of it ends with it (it nudges the playback speed and may skip ahead once).
-let alignAt=0;
-function musicAlign(seconds){
+function musicAlign(seconds,peek){
   if(!MUSIC_HOST||elMusicVol.hidden)return;
-  fetch(MUSIC_URL.replace('volume','sync')+'?remaining='+seconds,{method:'POST'})
+  fetch(MUSIC_URL.replace('volume','sync')+(peek?'':'?remaining='+seconds),{method:peek?'GET':'POST'})
     .then(r=>r.json()).then(s=>{elBtnLock.dataset.song=s.status;})
     .catch(()=>{elBtnLock.dataset.song='none';});
 }
+// Every 5s while the countdown runs. During the short wait after a level change the
+// helper may still be holding the next song, so only ask how it is doing.
+if(MUSIC_HOST)setInterval(()=>{
+  if(!running||paused||!elApp.classList.contains('visible'))return;
+  if(advancing)musicAlign(0,true);
+  else if(remSec>0)musicAlign(remSec);
+},5000);
 function musicKey(action){
   fetch(MUSIC_URL.replace('volume','media')+'?action='+action,{method:'POST'})
     .then(()=>setTimeout(showTrack,500)).catch(()=>{});
