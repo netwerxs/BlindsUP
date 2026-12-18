@@ -151,6 +151,94 @@ def now_playing():
     return {'title': info.get('xesam:title', {}).get('data', ''),
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
+# Song/level alignment: the song playing when a level ends should end with it.
+# The page reports the seconds left every 5s; a slightly faster playback rate
+# (up to MAX_RATE) closes a small gap, and one jump forward closes a big one.
+PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
+MAX_RATE, AIM_RATE = 1.04, 1.02
+MAX_JUMP = 0.6        # never skip more than this share of what is left of the song
+HOLD_BELOW = 8        # too close to the end to correct
+align_lock = threading.Lock()
+align = {'key': None, 'jumped': False, 'rate': 1.0, 'rate_ok': None, 'seen': 0.0}
+
+
+def prop(player, name):
+    return json.loads(busctl('--json=short', 'get-property', player, *PLAYER, name))['data']
+
+
+def set_rate(player, rate):
+    """True if the player took it (Chromium may refuse)."""
+    try:
+        busctl('set-property', player, *PLAYER, 'Rate', 'd', f'{rate:.4f}')
+    except (OSError, subprocess.SubprocessError):
+        align['rate_ok'] = False
+        return False
+    align['rate'], align['rate_ok'] = rate, True
+    return True
+
+
+def align_music(remaining):
+    """Speed up or skip ahead so the song ends in `remaining` seconds; 0 = normal speed."""
+    with align_lock:
+        align['seen'] = time.monotonic()
+        player = find_player()
+        if not player:
+            return {'state': 'no player'}
+        if remaining <= 0:
+            if align['rate'] != 1.0:
+                set_rate(player, 1.0)
+            return {'state': 'normal'}
+        if prop(player, 'PlaybackStatus') != 'Playing':
+            return {'state': 'not playing'}
+        meta = prop(player, 'Metadata')
+        length = meta.get('mpris:length', {}).get('data', 0) / 1e6
+        pos = prop(player, 'Position') / 1e6
+        if length <= 0:
+            return {'state': 'no length'}
+        key = (meta.get('xesam:title', {}).get('data', ''), round(length))
+        if key != align['key']:
+            align['key'], align['jumped'] = key, False
+        left = length - pos  # seconds of song, at normal speed
+        if remaining < HOLD_BELOW:
+            return {'state': 'hold'}
+        need = left / remaining
+        if need <= 1.0:  # the song ends first, the next one is not ours to fit
+            if align['rate'] != 1.0:
+                set_rate(player, 1.0)
+            return {'state': 'ends early', 'rate': 1.0}
+        jump = 0.0
+        if not align['jumped']:
+            # Rate can only cover so much; with no rate control, jump the whole gap.
+            if align['rate_ok'] is False:
+                jump = left - remaining
+            elif need > MAX_RATE:
+                jump = left - remaining * AIM_RATE
+            jump = min(jump, left * MAX_JUMP)
+            if jump >= 1.0:
+                busctl('call', player, *PLAYER, 'Seek', 'x', str(int(jump * 1e6)))
+                align['jumped'] = True
+                left -= jump
+                need = left / remaining
+        rate = 1.0 if align['rate_ok'] is False else max(1.0, min(need, MAX_RATE))
+        if abs(rate - align['rate']) > 0.002:
+            set_rate(player, rate)
+        return {'state': 'aligned', 'rate': align['rate'], 'jumped': round(jump)}
+
+
+def align_watch():
+    """Normal speed again if the page stops reporting (paused, closed, level over)."""
+    while True:
+        time.sleep(2)
+        if align['rate'] != 1.0 and time.monotonic() - align['seen'] > 8:
+            try:
+                with align_lock:
+                    player = find_player()
+                    if player:
+                        set_rate(player, 1.0)
+                    align['rate'] = 1.0
+            except (OSError, subprocess.SubprocessError, ValueError) as e:
+                print('align:', e, file=sys.stderr)
+
 
 def duck(seconds):
     """Duck the music for this many seconds from now; 0 brings it back."""
@@ -322,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/duck', '/media', '/levels'):
+        elif url.path not in ('/volume', '/duck', '/media', '/levels', '/sync'):
             self.reply(404)
         else:
             return url
@@ -375,6 +463,17 @@ class Handler(BaseHTTPRequestHandler):
                 print('busctl:', e, file=sys.stderr)
                 self.reply(500)
             return
+        if url.path == '/sync':
+            remaining = parse_qs(url.query).get('remaining', [''])[0]
+            if not remaining.isdecimal() or int(remaining) > 7200:
+                self.reply(400)
+                return
+            try:
+                self.reply(200, align_music(int(remaining)))
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+                print('align:', e, file=sys.stderr)
+                self.reply(500)
+            return
         if url.path == '/duck':
             seconds = parse_qs(url.query).get('seconds', [''])[0]
             if not seconds.isdecimal() or int(seconds) > 60:
@@ -401,6 +500,7 @@ def main():
         return
     threading.Thread(target=watch, daemon=True).start()
     threading.Thread(target=fader, daemon=True).start()
+    threading.Thread(target=align_watch, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
 
 

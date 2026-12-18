@@ -32,3 +32,5 @@
 - [ ] Fuzz-test the payout math (payouts + house = gross, multiples of $5, percentages sum to 100, break plans cover shortfalls, bad/tiny inputs) — _added 2026-10-31_
 - [ ] Show a "payouts + house = pool" check line on the Payout screen — _added 2026-10-31_
 - [ ] Create RUNBOOK.md: pre-game checklist, host instructions, don't update mid-game — _added 2026-10-31_
+
+- [ ] Check song/level alignment on a real machine (MPRIS `Rate` and `Seek` on YouTube Music in Chromium) — written 2026-12-18 and tested only against a stand-in player; needs the helper updated (see RUNBOOK) and Game → Update.
