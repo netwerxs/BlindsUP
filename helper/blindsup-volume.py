@@ -157,14 +157,16 @@ def now_playing():
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
 # Level changes. The page reports the seconds left in the level every 5s, and each
-# level starts with a fresh song. Music is never cut: it fades (the stream's volume,
-# via pactl) and is paused only once silent, so a late pause or an early next song
-# can't be heard.
-#  - Over the last 3s of the level whatever is playing fades out, then is paused
-#    ("hold" on the lock button) so the jingle plays over silence.
+# level starts with a fresh song. Fades move the stream's volume (via pactl); the
+# cut at level up is a pause with the volume dropped first, and any next song that
+# starts while held is silent.
+#  - Over the last 6s of the level whatever is playing fades down to 30%, then is cut
+#    off and paused at level up ("hold" on the lock button) so the jingle plays over silence.
 #  - 10s after level up (Santa's video / the jingle) Next starts a new song, which fades in.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
-FADE_OUT = 3.0     # the music fades out over the level's last this-many seconds
+FADE_OUT = 6.0     # the music fades down over the level's last this-many seconds...
+FADE_TO = 0.3      # ...to this share of its volume, then is cut off at level up
+FADE_POS = 1 - FADE_TO ** 0.5   # the same, as a fade_pos (volume goes with its square)
 FADE_IN = 3.0      # the next song fades in over this long
 LOST = 12          # seconds without a report before the page is given up on
 AFTER_LEVEL = 10   # the new song starts this long after level up
@@ -254,13 +256,13 @@ def align_step():
             if remaining <= 0:
                 align_reset(player)       # paused by hand: leave it
             return 1.0
-        if remaining <= 0 or (a['fading'] and fade_pos >= 0.999):
-            set_fade(1, 0)                # silent now, so pausing can't be heard
+        if remaining <= 0:
+            set_fade(1, 0)                # level up: cut it off
             hold_music(player)
             return 0.5
         if remaining <= FADE_OUT:
             if not a['fading']:
-                set_fade(1, max(remaining - 0.2, 0.3))
+                set_fade(FADE_POS, remaining / FADE_POS)   # reaches FADE_TO at level up
                 a['fading'], a['status'] = True, 'hold'
             return 0.2
         a['status'] = 'none'
