@@ -614,10 +614,7 @@ html,body{width:100%;height:100%;
 #btn-lock .shackle-open,.unlocked #btn-lock .shackle-closed{display:none;}
 .unlocked #btn-lock{background:rgba(255,255,255,0.22);}
 .unlocked #btn-lock .shackle-open{display:inline;}
-/* Song vs level change: yellow = will jump at 25%, green = in sync,
-   blue = next song waits for the level change. */
-#btn-lock[data-song=jump]{color:#ffd400;background:rgba(255,212,0,0.22);}
-#btn-lock[data-song=sync]{color:#34d058;background:rgba(52,208,88,0.22);}
+/* Blue = the music has faded out for the level change and waits for the jingle to end. */
 #btn-lock[data-song=hold]{color:#4da3ff;background:rgba(77,163,255,0.22);}
 #btn-lock.nudge{animation:lockNudge 0.35s;}
 @keyframes lockNudge{25%{transform:rotate(-14deg);}75%{transform:rotate(14deg);}}
@@ -1233,7 +1230,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.352';
+const VERSION='v1.353';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
