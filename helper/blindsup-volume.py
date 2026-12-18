@@ -262,9 +262,12 @@ def align_step():
             return 0.5
         if remaining <= FADE_OUT:
             if not a['fading']:
-                set_fade(FADE_POS, remaining / FADE_POS)   # reaches FADE_TO at level up
+                set_fade(FADE_POS, remaining / max(abs(FADE_POS - fade_pos), 0.01))   # reaches FADE_TO at level up, whatever it starts from
                 a['fading'], a['status'] = True, 'hold'
             return 0.2
+        if a['fading']:                   # the level got longer: bring the music back up
+            set_fade(0, FADE_IN)
+            a['fading'] = False
         a['status'] = 'none'
         return 1.0
 
