@@ -159,8 +159,8 @@ def now_playing():
 # Song/level alignment. The page reports the seconds left in the level every 5s.
 # Music is never cut: it fades (the stream's volume, via pactl) and is paused only
 # once silent, so a pause that lands late, or a next song that starts early, is inaudible.
-#  - A song that would outlast the level jumps once, 25% of the way in, to the
-#    place that makes it end with the level ("jump" until it does, then "sync").
+#  - A song that would outlast the level jumps once, 25% of the way in (the volume dips
+#    around the seek), to the place that makes it end with the level ("jump" until it does, then "sync").
 #  - A song ending with under 12s of the level left fades over its last 1.5s, is
 #    paused, and the next one is held back until the level has changed and the
 #    jingle is over ("hold"); the next song then fades in. A song ending earlier
@@ -169,6 +169,7 @@ def now_playing():
 #    last 3s of the level, and is held the same way.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
 JUMP_AT = 0.25     # share of the song at which it jumps
+JUMP_DIP = 0.4     # the volume dips to silence over this long before a jump, and comes back
 HOLD_UNDER = 12    # seconds of level left under which the next song waits
 FADE_END = 1.5     # a song ending near level up fades over (up to) its last this-many seconds
 FADE_OUT = 3.0     # a song still playing at level up fades over the level's last this-many seconds
@@ -294,8 +295,14 @@ def align_step():
         gap = remaining - left            # > 0: the song ends before the level
         if gap < -SLOP:                   # it would outlast the level
             if a['jumped'] or pos >= JUMP_AT * length:
+                # Dip the volume around the seek so it sounds like a transition, not a glitch.
+                set_fade(1, JUMP_DIP)
+                time.sleep(JUMP_DIP + 0.1)
+                target = length - max(0.0, a['deadline'] - time.monotonic())
                 busctl('call', player, *PLAYER, 'SetPosition', 'ox',
-                       meta['mpris:trackid']['data'], str(int((length - remaining) * 1e6)))
+                       meta['mpris:trackid']['data'], str(int(target * 1e6)))
+                time.sleep(0.3)   # let it start playing from the new place
+                set_fade(0, JUMP_DIP * 1.5)
                 a['jumped'], a['status'] = True, 'sync'
                 return 0.5
             a['status'] = 'jump'
