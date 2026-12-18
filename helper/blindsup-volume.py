@@ -155,13 +155,14 @@ def now_playing():
 #  - A song that would outlast the level jumps once, 40% of the way in, to the
 #    place that makes it end with the level ("jump" until it does, then "sync").
 #  - A song ending with under 45s of the level left is paused just before its end
-#    and the next one is held back until the level changes ("hold").
+#    and the next one is held back until the level has changed and the jingle is over ("hold").
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
 JUMP_AT = 0.4      # share of the song at which it jumps
 HOLD_UNDER = 45    # seconds of level left under which the next song waits
 NEAR_END = 0.6     # a held song is paused this many seconds before its end
 SLOP = 2.0         # within this many seconds counts as in sync
 LOST = 12          # seconds without a report before the page is given up on
+AFTER_LEVEL = 10   # a held song waits this long after level up (Santa's video)
 align_lock = threading.RLock()
 align = {'deadline': None, 'seen': 0.0, 'key': None, 'jumped': False,
          'held': False, 'pend_hold': False, 'status': 'none'}
@@ -194,12 +195,12 @@ def align_step():
         if not player:
             a['status'] = 'none'
             return 2.0
-        if now - a['seen'] > LOST:        # the page went away
+        if now - a['seen'] > LOST and not (a['held'] and a['deadline'] < now):  # the page went away
             align_reset(player)
             return 1.0
         remaining = a['deadline'] - now
-        if remaining <= 0:                # the level changed
-            align_reset(player, 'Next')
+        if remaining <= (-AFTER_LEVEL if a['held'] else 0):
+            align_reset(player, 'Next')   # the level changed (and the jingle is over)
             return 1.0
         if a['held']:
             a['status'] = 'hold'
@@ -249,7 +250,8 @@ def align_music(remaining):
     """The page's report: seconds left in the level (0 = nothing to align to)."""
     with align_lock:
         if remaining <= 0:
-            align_reset(find_player())
+            late = align['deadline'] is not None and time.monotonic() > align['deadline']
+            align_reset(find_player(), 'Next' if late else 'Play')
             return {'status': 'none'}
         align['seen'] = time.monotonic()
         align['deadline'] = align['seen'] + remaining

@@ -1233,7 +1233,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.341';
+const VERSION='v1.342';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2824,10 +2824,6 @@ function tick(){
   if(remSec===15)getCtx();
   if(remSec===11)playWoodClack();
   if(remSec>0&&Date.now()-alignAt>=5000){alignAt=Date.now();musicAlign(remSec);}
-  if(remSec>0&&remSec<=DUCK_LEAD_SEC&&Date.now()>=duckJingleAt){
-    duckJingleAt=Date.now()+remSec*1000;
-    musicDuck(remSec+DUCK_HOLD_SEC);
-  }
   if(remSec<=0&&!advancing){
     if(level===5){
       // Level 5 (500/1000) is followed by a break: freeze the countdown, show
@@ -3158,20 +3154,10 @@ async function musicSend(){
   }catch(e){musicWanted=null;elMusicVol.hidden=true;}
   musicSending=false;
 }
-// Music ducking around the level change. The helper does the fading (5s down to 60%,
-// 8s back up) and brings the music back on its own after `seconds`, so nothing
-// can leave it stuck low. The fade down starts 3s before the level ends, and
-// the music stays down for the length of Santa's video.
-const DUCK_LEAD_SEC=3,DUCK_HOLD_SEC=10;
-let duckJingleAt=0; // when the jingle being ducked for is due
-function musicDuck(seconds){
-  if(!MUSIC_HOST)return;
-  fetch(MUSIC_URL.replace('volume','duck')+'?seconds='+seconds,{method:'POST'}).catch(()=>{});
-}
-// The countdown the duck was for has been paused, reset or changed.
+// The countdown was paused, reset or changed: the helper stops lining the music up
+// with it (and lets go of a song it was holding back).
 function cancelPreDuck(){
   alignAt=0;musicAlign(0);
-  if(Date.now()<duckJingleAt){duckJingleAt=0;musicDuck(0);}
 }
 // Tell the helper how long the level has left, so the song playing at the end
 // of it ends with it (it nudges the playback speed and may skip ahead once).
