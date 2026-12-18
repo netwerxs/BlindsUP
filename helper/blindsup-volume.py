@@ -152,13 +152,13 @@ def now_playing():
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
 # Song/level alignment. The page reports the seconds left in the level every 5s.
-#  - A song that would outlast the level jumps once, 40% of the way in, to the
+#  - A song that would outlast the level jumps once, 25% of the way in, to the
 #    place that makes it end with the level ("jump" until it does, then "sync").
 #  - A song ending with under 45s of the level left is paused just before its end
 #    and the next one is held back until the level has changed and the jingle is over ("hold").
 #  - Any song still playing at level up (the jump didn't happen) is paused too.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
-JUMP_AT = 0.4      # share of the song at which it jumps
+JUMP_AT = 0.25     # share of the song at which it jumps
 HOLD_UNDER = 45    # seconds of level left under which the next song waits
 NEAR_END = 0.6     # a held song is paused this many seconds before its end
 SLOP = 2.0         # within this many seconds counts as in sync
