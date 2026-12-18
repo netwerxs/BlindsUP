@@ -156,6 +156,7 @@ def now_playing():
 #    place that makes it end with the level ("jump" until it does, then "sync").
 #  - A song ending with under 45s of the level left is paused just before its end
 #    and the next one is held back until the level has changed and the jingle is over ("hold").
+#  - Any song still playing at level up (the jump didn't happen) is paused too.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
 JUMP_AT = 0.4      # share of the song at which it jumps
 HOLD_UNDER = 45    # seconds of level left under which the next song waits
@@ -199,8 +200,17 @@ def align_step():
             align_reset(player)
             return 1.0
         remaining = a['deadline'] - now
-        if remaining <= (-AFTER_LEVEL if a['held'] else 0):
-            align_reset(player, 'Next')   # the level changed (and the jingle is over)
+        if remaining <= 0 and not a['held']:
+            # The level changed. A song still playing (the jump didn't happen) stops
+            # for the jingle; the next one starts after it.
+            if prop(player, 'PlaybackStatus') == 'Playing':
+                busctl('call', player, *PLAYER, 'Pause')
+                a['held'], a['status'] = True, 'hold'
+                return 0.5
+            align_reset(player)
+            return 1.0
+        if remaining <= -AFTER_LEVEL:
+            align_reset(player, 'Next')   # the jingle is over
             return 1.0
         if a['held']:
             a['status'] = 'hold'
@@ -263,6 +273,8 @@ def align_loop():
     while True:
         try:
             wait = align_step()
+            if align['deadline'] is not None:  # be there when the level changes
+                wait = min(wait, max(0.05, align['deadline'] - time.monotonic()))
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
             print('align:', e, file=sys.stderr)
             wait = 2.0
