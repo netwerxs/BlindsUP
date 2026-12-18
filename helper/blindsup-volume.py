@@ -198,6 +198,11 @@ def align_music(remaining):
         key = (meta.get('xesam:title', {}).get('data', ''), round(length))
         if key != align['key']:
             align['key'], align['jumped'] = key, False
+        if align['rate_ok'] is None:  # Chromium reports a 1.0-1.0 range and ignores Rate
+            try:
+                align['rate_ok'] = prop(player, 'MaximumRate') >= MAX_RATE
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+                align['rate_ok'] = False
         left = length - pos  # seconds of song, at normal speed
         if remaining < HOLD_BELOW:
             return {'state': 'hold'}
@@ -214,8 +219,10 @@ def align_music(remaining):
             elif need > MAX_RATE:
                 jump = left - remaining * AIM_RATE
             jump = min(jump, left * MAX_JUMP)
-            if jump >= 1.0:
-                busctl('call', player, *PLAYER, 'Seek', 'x', str(int(jump * 1e6)))
+            if jump >= 2.0:
+                # Absolute: Chromium ignores the relative Seek.
+                busctl('call', player, *PLAYER, 'SetPosition', 'ox',
+                       meta['mpris:trackid']['data'], str(int((pos + jump) * 1e6)))
                 align['jumped'] = True
                 left -= jump
                 need = left / remaining

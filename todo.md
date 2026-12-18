@@ -33,4 +33,4 @@
 - [ ] Show a "payouts + house = pool" check line on the Payout screen — _added 2026-10-31_
 - [ ] Create RUNBOOK.md: pre-game checklist, host instructions, don't update mid-game — _added 2026-10-31_
 
-- [ ] Check song/level alignment on a real machine (MPRIS `Rate` and `Seek` on YouTube Music in Chromium) — written 2026-12-18 and tested only against a stand-in player; needs the helper updated (see RUNBOOK) and Game → Update.
+- [x] Song/level alignment (2026-12-18): Chromium ignores Rate and Seek, so jump-only via SetPosition (verified on murray). Still to watch: how the jump sounds at a real level change.
