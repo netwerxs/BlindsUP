@@ -160,7 +160,8 @@ def now_playing():
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
 JUMP_AT = 0.25     # share of the song at which it jumps
 HOLD_UNDER = 45    # seconds of level left under which the next song waits
-NEAR_END = 0.6     # a held song is paused this many seconds before its end
+NEAR_END = 1.5     # a held song is paused this many seconds before its end (each look costs
+                   # a few busctl calls, so less margin lets the song end and the next one blip)
 SLOP = 2.0         # within this many seconds counts as in sync
 LOST = 12          # seconds without a report before the page is given up on
 AFTER_LEVEL = 10   # a held song waits this long after level up (Santa's video)
@@ -253,7 +254,7 @@ def align_step():
                 return 0.5
         else:
             a['status'], a['pend_hold'] = 'none', False
-        return 0.15 if left < 3 else 1.0
+        return 0.1 if left < NEAR_END + 2.5 else 1.0
 
 
 def align_music(remaining):
