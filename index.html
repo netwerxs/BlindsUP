@@ -614,6 +614,11 @@ html,body{width:100%;height:100%;
 #btn-lock .shackle-open,.unlocked #btn-lock .shackle-closed{display:none;}
 .unlocked #btn-lock{background:rgba(255,255,255,0.22);}
 .unlocked #btn-lock .shackle-open{display:inline;}
+/* Song vs level change: yellow = will jump at 40%, green = in sync,
+   blue = next song waits for the level change. */
+#btn-lock[data-song=jump]{color:#ffd400;background:rgba(255,212,0,0.22);}
+#btn-lock[data-song=sync]{color:#34d058;background:rgba(52,208,88,0.22);}
+#btn-lock[data-song=hold]{color:#4da3ff;background:rgba(77,163,255,0.22);}
 #btn-lock.nudge{animation:lockNudge 0.35s;}
 @keyframes lockNudge{25%{transform:rotate(-14deg);}75%{transform:rotate(14deg);}}
 body:has(#app.visible):not(.unlocked) #top-menubar{opacity:0.35;}
@@ -1228,7 +1233,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.340';
+const VERSION='v1.341';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3173,7 +3178,9 @@ function cancelPreDuck(){
 let alignAt=0;
 function musicAlign(seconds){
   if(!MUSIC_HOST||elMusicVol.hidden)return;
-  fetch(MUSIC_URL.replace('volume','sync')+'?remaining='+seconds,{method:'POST'}).catch(()=>{});
+  fetch(MUSIC_URL.replace('volume','sync')+'?remaining='+seconds,{method:'POST'})
+    .then(r=>r.json()).then(s=>{elBtnLock.dataset.song=s.status;})
+    .catch(()=>{elBtnLock.dataset.song='none';});
 }
 function musicKey(action){
   fetch(MUSIC_URL.replace('volume','media')+'?action='+action,{method:'POST'})

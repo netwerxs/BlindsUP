@@ -33,4 +33,4 @@
 - [ ] Show a "payouts + house = pool" check line on the Payout screen — _added 2026-10-31_
 - [ ] Create RUNBOOK.md: pre-game checklist, host instructions, don't update mid-game — _added 2026-10-31_
 
-- [x] Song/level alignment (2026-12-18): Chromium ignores Rate and Seek, so jump-only via SetPosition (verified on murray). Still to watch: how the jump sounds at a real level change.
+- [ ] Song/level alignment (2026-12-18): new rules (jump at 40%, hold next song when under 45s left, lock colours yellow/green/blue) tested with a simulated player and `Pause`/`Next` on murray; still to watch at a real level change. blindsup needs the helper update (background watcher was started; re-run the RUNBOOK helper update if it did not finish).

@@ -151,100 +151,120 @@ def now_playing():
     return {'title': info.get('xesam:title', {}).get('data', ''),
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
-# Song/level alignment: the song playing when a level ends should end with it.
-# The page reports the seconds left every 5s; a slightly faster playback rate
-# (up to MAX_RATE) closes a small gap, and one jump forward closes a big one.
+# Song/level alignment. The page reports the seconds left in the level every 5s.
+#  - A song that would outlast the level jumps once, 40% of the way in, to the
+#    place that makes it end with the level ("jump" until it does, then "sync").
+#  - A song ending with under 45s of the level left is paused just before its end
+#    and the next one is held back until the level changes ("hold").
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
-MAX_RATE, AIM_RATE = 1.04, 1.02
-MAX_JUMP = 0.6        # never skip more than this share of what is left of the song
-HOLD_BELOW = 8        # too close to the end to correct
-align_lock = threading.Lock()
-align = {'key': None, 'jumped': False, 'rate': 1.0, 'rate_ok': None, 'seen': 0.0}
+JUMP_AT = 0.4      # share of the song at which it jumps
+HOLD_UNDER = 45    # seconds of level left under which the next song waits
+NEAR_END = 0.6     # a held song is paused this many seconds before its end
+SLOP = 2.0         # within this many seconds counts as in sync
+LOST = 12          # seconds without a report before the page is given up on
+align_lock = threading.RLock()
+align = {'deadline': None, 'seen': 0.0, 'key': None, 'jumped': False,
+         'held': False, 'pend_hold': False, 'status': 'none'}
 
 
 def prop(player, name):
     return json.loads(busctl('--json=short', 'get-property', player, *PLAYER, name))['data']
 
 
-def set_rate(player, rate):
-    """True if the player took it (Chromium may refuse)."""
-    try:
-        busctl('set-property', player, *PLAYER, 'Rate', 'd', f'{rate:.4f}')
-    except (OSError, subprocess.SubprocessError):
-        align['rate_ok'] = False
-        return False
-    align['rate'], align['rate_ok'] = rate, True
-    return True
+def align_reset(player=None, resume='Play'):
+    """Forget the level; if we are holding the music, let it go (Play or Next)."""
+    with align_lock:
+        if align['held'] and player:
+            busctl('call', player, *PLAYER, resume)
+            if resume == 'Next':
+                time.sleep(1.0)
+                if prop(player, 'PlaybackStatus') != 'Playing':
+                    busctl('call', player, *PLAYER, 'Play')
+        align.update(deadline=None, held=False, pend_hold=False, status='none')
+
+
+def align_step():
+    """Look at the song once; returns how long to wait before looking again."""
+    with align_lock:
+        a = align
+        if a['deadline'] is None:
+            return 1.0
+        now = time.monotonic()
+        player = find_player()
+        if not player:
+            a['status'] = 'none'
+            return 2.0
+        if now - a['seen'] > LOST:        # the page went away
+            align_reset(player)
+            return 1.0
+        remaining = a['deadline'] - now
+        if remaining <= 0:                # the level changed
+            align_reset(player, 'Next')
+            return 1.0
+        if a['held']:
+            a['status'] = 'hold'
+            return 0.5
+        if prop(player, 'PlaybackStatus') != 'Playing':
+            a['status'] = 'none'
+            return 1.0
+        meta = prop(player, 'Metadata')
+        length = meta.get('mpris:length', {}).get('data', 0) / 1e6
+        if length <= 0:
+            a['status'] = 'none'
+            return 1.0
+        pos = prop(player, 'Position') / 1e6
+        key = (meta.get('xesam:title', {}).get('data', ''), round(length))
+        if key != a['key']:
+            a['key'], a['jumped'] = key, False
+            if a['pend_hold'] and remaining < HOLD_UNDER:
+                # The next song got going before we could stop it.
+                a['pend_hold'] = False
+                busctl('call', player, *PLAYER, 'Pause')
+                a['held'], a['status'] = True, 'hold'
+                return 0.5
+            a['pend_hold'] = False
+        left = length - pos
+        gap = remaining - left            # > 0: the song ends before the level
+        if gap < -SLOP:                   # it would outlast the level
+            if a['jumped'] or pos >= JUMP_AT * length:
+                busctl('call', player, *PLAYER, 'SetPosition', 'ox',
+                       meta['mpris:trackid']['data'], str(int((length - remaining) * 1e6)))
+                a['jumped'], a['status'] = True, 'sync'
+                return 0.5
+            a['status'] = 'jump'
+            return 1.0
+        if gap < HOLD_UNDER:              # ends with the level, or just before it
+            a['status'] = 'sync' if gap <= SLOP else 'hold'
+            a['pend_hold'] = True
+            if left <= NEAR_END:
+                busctl('call', player, *PLAYER, 'Pause')
+                a['held'], a['pend_hold'] = True, False
+                return 0.5
+        else:
+            a['status'], a['pend_hold'] = 'none', False
+        return 0.15 if left < 3 else 1.0
 
 
 def align_music(remaining):
-    """Speed up or skip ahead so the song ends in `remaining` seconds; 0 = normal speed."""
+    """The page's report: seconds left in the level (0 = nothing to align to)."""
     with align_lock:
-        align['seen'] = time.monotonic()
-        player = find_player()
-        if not player:
-            return {'state': 'no player'}
         if remaining <= 0:
-            if align['rate'] != 1.0:
-                set_rate(player, 1.0)
-            return {'state': 'normal'}
-        if prop(player, 'PlaybackStatus') != 'Playing':
-            return {'state': 'not playing'}
-        meta = prop(player, 'Metadata')
-        length = meta.get('mpris:length', {}).get('data', 0) / 1e6
-        pos = prop(player, 'Position') / 1e6
-        if length <= 0:
-            return {'state': 'no length'}
-        key = (meta.get('xesam:title', {}).get('data', ''), round(length))
-        if key != align['key']:
-            align['key'], align['jumped'] = key, False
-        if align['rate_ok'] is None:  # Chromium reports a 1.0-1.0 range and ignores Rate
-            try:
-                align['rate_ok'] = prop(player, 'MaximumRate') >= MAX_RATE
-            except (OSError, subprocess.SubprocessError, ValueError, KeyError):
-                align['rate_ok'] = False
-        left = length - pos  # seconds of song, at normal speed
-        if remaining < HOLD_BELOW:
-            return {'state': 'hold'}
-        need = left / remaining
-        if need <= 1.0:  # the song ends first, the next one is not ours to fit
-            if align['rate'] != 1.0:
-                set_rate(player, 1.0)
-            return {'state': 'ends early', 'rate': 1.0}
-        jump = 0.0
-        if not align['jumped']:
-            # Rate can only cover so much; with no rate control, jump the whole gap.
-            if align['rate_ok'] is False:
-                jump = left - remaining
-            elif need > MAX_RATE:
-                jump = left - remaining * AIM_RATE
-            jump = min(jump, left * MAX_JUMP)
-            if jump >= 2.0:
-                # Absolute: Chromium ignores the relative Seek.
-                busctl('call', player, *PLAYER, 'SetPosition', 'ox',
-                       meta['mpris:trackid']['data'], str(int((pos + jump) * 1e6)))
-                align['jumped'] = True
-                left -= jump
-                need = left / remaining
-        rate = 1.0 if align['rate_ok'] is False else max(1.0, min(need, MAX_RATE))
-        if abs(rate - align['rate']) > 0.002:
-            set_rate(player, rate)
-        return {'state': 'aligned', 'rate': align['rate'], 'jumped': round(jump)}
+            align_reset(find_player())
+            return {'status': 'none'}
+        align['seen'] = time.monotonic()
+        align['deadline'] = align['seen'] + remaining
+        align_step()
+        return {'status': align['status']}
 
 
-def align_watch():
-    """Normal speed again if the page stops reporting (paused, closed, level over)."""
+def align_loop():
     while True:
-        time.sleep(2)
-        if align['rate'] != 1.0 and time.monotonic() - align['seen'] > 8:
-            try:
-                with align_lock:
-                    player = find_player()
-                    if player:
-                        set_rate(player, 1.0)
-                    align['rate'] = 1.0
-            except (OSError, subprocess.SubprocessError, ValueError) as e:
-                print('align:', e, file=sys.stderr)
+        try:
+            wait = align_step()
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+            print('align:', e, file=sys.stderr)
+            wait = 2.0
+        time.sleep(wait)
 
 
 def duck(seconds):
@@ -507,7 +527,7 @@ def main():
         return
     threading.Thread(target=watch, daemon=True).start()
     threading.Thread(target=fader, daemon=True).start()
-    threading.Thread(target=align_watch, daemon=True).start()
+    threading.Thread(target=align_loop, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
 
 
