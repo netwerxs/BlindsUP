@@ -50,9 +50,15 @@ cat > "$EXT/volume.js" <<'EOF'
 setInterval(() => {
   const player = document.getElementById('movie_player');
   if (player?.getVolume && player.getVolume() !== 100) player.setVolume(100);
+  // The knob keeps its own value: move it as a drag would, so YouTube Music
+  // saves 100 too. The second line is for its older player bar.
+  const knob = document.querySelector('input[type="range"][aria-label="Volume"]');
+  if (knob && Number(knob.value) !== 100) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(knob, '100');
+    for (const type of ['input', 'change']) knob.dispatchEvent(new Event(type, { bubbles: true }));
+  }
   const bar = document.querySelector('ytmusic-player-bar');
-  const slider = bar?.querySelector('#volume-slider');
-  if (slider && Number(slider.value) !== 100) bar.updateVolume?.(100);
+  if (Number(bar?.querySelector('#volume-slider')?.value ?? 100) !== 100) bar.updateVolume?.(100);
 }, 1000);
 EOF
 
