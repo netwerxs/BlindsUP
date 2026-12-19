@@ -3,7 +3,7 @@
 
   blindsup-poker.py PLAYLIST_ID
 
-Sets the system volume to 100% and BlindsUP's music slider to 20%, opens
+Sets the system volume to 100% and BlindsUP's music slider to 45%, opens
 BlindsUP Music on the playlist's "Start mix", then opens BlindsUP. Windows
 already open are closed first; a game in progress comes back paused.
 """
@@ -17,7 +17,7 @@ import urllib.request
 
 APPS = os.path.expanduser('~/.local/share/applications/')
 HELPER = 'http://127.0.0.1:8765'
-SLIDER = 20
+SLIDER = 45
 
 
 def run(*args):

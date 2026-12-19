@@ -11,6 +11,6 @@ The app's **Game → Update** does not update the helper. Only needed when somet
 - Don't update on a Poker Night.
 
 ## "Poker Night" desktop icon (both Ubuntu machines)
-Sets system volume 100% and the BlindsUP slider 20%, starts the Poker playlist's "Start mix", opens BlindsUP.
+Sets system volume 100% and the BlindsUP slider 45%, starts the Poker playlist's "Start mix", opens BlindsUP.
 - Script: `helper/blindsup-poker.py`, installed as `~/.local/bin/blindsup-poker.py` (not by `install.sh`): `scp` it over and `install -m 755` it.
 - The playlist id is the argument on the `Exec=` line of `~/Desktop/blindsup-poker.desktop`; change it there if the playlist is replaced (it is the `list=` part of the playlist's address).
