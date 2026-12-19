@@ -86,7 +86,7 @@ All audio uses the Web Audio API (no samples, no network). Short effects go thro
 
 ### Control lock
 
-The timer screen starts locked (`setLocked(true)` in `enterRunningState()`, so every new or resumed countdown). While `isLocked()`, a capture-phase listener on `window` swallows presses inside `#app` and `#top-menubar`, and the arrow keys and Esc-hold are ignored; only the padlock (`#btn-lock`) and the music volume slider work. Resuming a paused game therefore takes an unlock first. Clicking the padlock unlocks (`body.unlocked`); it relocks 15s after the last use of a control, or on a second padlock click. New controls inside those two containers are covered automatically. Overlays outside them (Payout, Help, break) are not locked. `#btn-lock` and `#music-vol` are children of `#felt-frame` so they sit above `#pause-overlay`.
+The timer screen starts locked (`setLocked(true)` in `enterRunningState()`, so every new or resumed countdown). While `isLocked()`, a capture-phase listener on `window` swallows presses inside `#app` (the top menu bar is never locked), and the arrow keys and Esc-hold are ignored; only the padlock (`#btn-lock`) and the music volume slider work. Resuming a paused game therefore takes an unlock first. Clicking the padlock unlocks (`body.unlocked`); it relocks 15s after the last use of a control, or on a second padlock click. New controls inside `#app` are covered automatically. Overlays outside them (Payout, Help, break) are not locked. `#btn-lock` and `#music-vol` are children of `#felt-frame` so they sit above `#pause-overlay`.
 
 ### Payout (prize-pool cash-count calculator)
 

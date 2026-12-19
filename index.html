@@ -618,7 +618,6 @@ html,body{width:100%;height:100%;
 #btn-lock[data-song=hold]{color:#4da3ff;background:rgba(77,163,255,0.22);}
 #btn-lock.nudge{animation:lockNudge 0.35s;}
 @keyframes lockNudge{25%{transform:rotate(-14deg);}75%{transform:rotate(14deg);}}
-body:has(#app.visible):not(.unlocked) #top-menubar{opacity:0.35;}
 body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 
 /* CHRISTMAS LIGHTS — a string of bulbs just inside the wood around the timer
@@ -1230,7 +1229,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.365';
+const VERSION='v1.366';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3095,9 +3094,9 @@ document.addEventListener('keydown',e=>{
 })();
 
 // Control lock. While the timer screen is locked, a capture-phase listener
-// swallows every press on it and on the menu bar, so nothing there can be
-// triggered; only the padlock and volume slider get through. Full-screen
-// overlays (Payout, Help, break) sit outside both and are unaffected.
+// swallows every press on it, so nothing there can be triggered; only the
+// padlock and volume slider get through. The menu bar and full-screen
+// overlays (Payout, Help, break) sit outside it and are unaffected.
 const LOCK_AFTER_MS=15000;
 const elBtnLock=document.getElementById('btn-lock');
 let lockTO=null;
@@ -3109,13 +3108,12 @@ function setLocked(locked){
   document.body.classList.toggle('unlocked',!locked);
   elBtnLock.title=locked?'Unlock controls':'Lock controls';
   elBtnLock.setAttribute('aria-label',elBtnLock.title);
-  if(locked)closeAllMenus();
-  else lockTO=setTimeout(()=>setLocked(true),LOCK_AFTER_MS);
+  if(!locked)lockTO=setTimeout(()=>setLocked(true),LOCK_AFTER_MS);
 }
 function toggleLock(){setLocked(!isLocked());}
 ['click','mousedown','mouseup','touchstart','touchend'].forEach(type=>
   window.addEventListener(type,e=>{
-    if(!e.target.closest('#app,#top-menubar')||e.target.closest('#btn-lock,#music-vol'))return;
+    if(!e.target.closest('#app')||e.target.closest('#btn-lock,#music-vol'))return;
     if(isLocked()){
       e.stopPropagation();
       if(type==='click'){
