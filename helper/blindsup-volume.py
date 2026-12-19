@@ -162,14 +162,14 @@ def now_playing():
 # starts while held is silent.
 #  - Over the last 6s of the level whatever is playing fades down to 30%, then is cut
 #    off and paused at level up ("hold" on the lock button) so the jingle plays over silence.
-#  - 10s after level up (Santa's video / the jingle) Next starts a new song, which fades in.
+#  - 3s after level up, while Santa's video / the jingle is still playing, Next starts a new song, which fades in.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
 FADE_OUT = 6.0     # the music fades down over the level's last this-many seconds...
 FADE_TO = 0.3      # ...to this share of its volume, then is cut off at level up
 FADE_POS = 1 - FADE_TO ** 0.5   # the same, as a fade_pos (volume goes with its square)
 FADE_IN = 3.0      # the next song fades in over this long
 LOST = 12          # seconds without a report before the page is given up on
-AFTER_LEVEL = 10   # the new song starts this long after level up
+AFTER_LEVEL = 3    # the new song starts this long after level up, under the jingle
 align_lock = threading.RLock()
 align = {'deadline': None, 'seen': 0.0, 'fading': False, 'held': False, 'status': 'none'}
 
