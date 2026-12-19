@@ -1230,7 +1230,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.356';
+const VERSION='v1.357';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3219,16 +3219,16 @@ elMusicRange.addEventListener('input',musicSend);
 ['mousedown','mouseup','touchstart','touchend','click'].forEach(type=>
   elMusicVol.addEventListener(type,e=>e.stopPropagation()));
 elMusicRange.addEventListener('change',()=>elMusicRange.blur());
-// [ and ] step the music volume down/up, like the slider; p / n pause-play and
-// skip to the next song (all work while locked).
+// - and = step the music volume down/up, like the slider; p pauses/plays and
+// Backspace skips to the next song (all work while locked).
 document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
-  if(k!=='['&&k!==']'&&k!=='p'&&k!=='n')return;
+  if(k!=='-'&&k!=='='&&k!=='p'&&k!=='backspace')return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(elMusicVol.hidden||!elApp.classList.contains('visible'))return;
   if(e.target.closest&&e.target.closest('input:not([type=range]),textarea'))return;
-  if(k==='p'||k==='n'){musicKey(k==='p'?'playpause':'next');return;}
-  const v=Math.max(0,Math.min(100,+elMusicRange.value+(e.key===']'?5:-5)));
+  if(k==='p'||k==='backspace'){e.preventDefault();musicKey(k==='p'?'playpause':'next');return;}
+  const v=Math.max(0,Math.min(100,+elMusicRange.value+(e.key==='='?5:-5)));
   elMusicRange.value=v;
   musicSend();
 });
