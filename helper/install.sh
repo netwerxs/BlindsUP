@@ -10,9 +10,11 @@ BROWSER=$(command -v chromium || command -v chromium-browser || true)
 
 # A snap Chromium can only write inside its own folder.
 case "$BROWSER" in
-  /snap/*) PROFILE="$HOME/snap/chromium/common/blindsup-music" ;;
-  *)       PROFILE="$HOME/.config/blindsup-music" ;;
+  /snap/*) BASE="$HOME/snap/chromium/common" ;;
+  *)       BASE="$HOME/.config" ;;
 esac
+PROFILE="$BASE/blindsup-music"
+EXT="$BASE/blindsup-yt-volume"
 
 SRC=$(cd "$(dirname "$0")" && pwd)
 install -D -m 755 "$SRC/blindsup-volume.py" "$HOME/.local/bin/blindsup-volume.py"
@@ -31,16 +33,43 @@ Restart=on-failure
 WantedBy=default.target
 EOF
 
+# YouTube Music starts its own slider low, under the one in BlindsUP. This
+# extension, loaded only by BlindsUP Music, holds it at 100%.
+mkdir -p "$EXT"
+cat > "$EXT/manifest.json" <<'EOF'
+{
+  "manifest_version": 3,
+  "name": "BlindsUP: YouTube Music at full volume",
+  "version": "1.0",
+  "content_scripts": [
+    { "matches": ["https://music.youtube.com/*"], "js": ["volume.js"], "world": "MAIN" }
+  ]
+}
+EOF
+cat > "$EXT/volume.js" <<'EOF'
+setInterval(() => {
+  const player = document.getElementById('movie_player');
+  if (player?.getVolume && player.getVolume() !== 100) player.setVolume(100);
+  const bar = document.querySelector('ytmusic-player-bar');
+  const slider = bar?.querySelector('#volume-slider');
+  if (slider && Number(slider.value) !== 100) bar.updateVolume?.(100);
+}, 1000);
+EOF
+
 cat > "$HOME/.local/share/applications/blindsup-music.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=BlindsUP Music
 Comment=YouTube Music with its own volume slider in BlindsUP
-Exec=$BROWSER --user-data-dir=$PROFILE --no-first-run --app=https://music.youtube.com
+Exec=$BROWSER --user-data-dir=$PROFILE --no-first-run --load-extension=$EXT --app=https://music.youtube.com
 Icon=multimedia-audio-player
 Terminal=false
 Categories=AudioVideo;
 EOF
+# A copy of the icon on the desktop gets the same command.
+if [ -f "$HOME/Desktop/blindsup-music.desktop" ]; then
+  cp "$HOME/.local/share/applications/blindsup-music.desktop" "$HOME/Desktop/blindsup-music.desktop"
+fi
 
 systemctl --user daemon-reload
 systemctl --user enable blindsup-volume.service
