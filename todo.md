@@ -34,3 +34,5 @@
 - [ ] Create RUNBOOK.md: pre-game checklist, host instructions, don't update mid-game — _added 2026-10-31_
 
 - [ ] Song/level alignment (2026-12-18): new rules (jump at 25%, hold next song when under 45s left, lock colours yellow/green/blue) tested with a simulated player and `Pause`/`Next` on murray; still to watch at a real level change. blindsup needs the helper update (background watcher was started; re-run the RUNBOOK helper update if it did not finish).
+
+- [ ] (2026-12-19) blindsup + murray: undo "never sleep" (gsettings reset idle-delay, screensaver idle-activation-enabled, power idle-dim). Both were offline.
