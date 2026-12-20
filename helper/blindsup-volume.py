@@ -140,9 +140,32 @@ def media(action):
     player = find_player()
     if not player:
         return False
+    if (action == 'next' and not skip_busy.locked() and not align['held']
+            and not align['fading'] and fade_pos == 0 and fade_target == 0
+            and prop(player, 'PlaybackStatus') == 'Playing'):
+        threading.Thread(target=crossfade_next, args=(player,), daemon=True).start()
+        return True
     busctl('call', player, '/org/mpris/MediaPlayer2',
            'org.mpris.MediaPlayer2.Player', ACTIONS[action])
     return True
+
+
+skip_busy = threading.Lock()
+SKIP_FADE = 1.0   # the old song fades out, and the new one in, over this long each
+
+
+def crossfade_next(player):
+    """Next song as a fade: one web player can't overlap two songs, so dip and swap."""
+    with skip_busy:
+        try:
+            set_fade(1, SKIP_FADE)
+            time.sleep(SKIP_FADE + 0.1)
+            busctl('call', player, *PLAYER, 'Next')
+            time.sleep(0.4)   # the new stream appears; apply_levels keeps it silent
+            set_fade(0, SKIP_FADE)
+        except (OSError, subprocess.SubprocessError) as e:
+            print('skip:', e, file=sys.stderr)
+            set_fade(0, SKIP_FADE)
 
 
 def now_playing():
