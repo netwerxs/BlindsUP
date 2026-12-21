@@ -34,15 +34,19 @@ WantedBy=default.target
 EOF
 
 # YouTube Music starts its own slider low, under the one in BlindsUP. This
-# extension, loaded only by BlindsUP Music, holds it at 100%.
+# extension, loaded only by BlindsUP Music, holds it at 100%. It also presses
+# thumbs-up when BlindsUP's like button asks the helper to.
 mkdir -p "$EXT"
 cat > "$EXT/manifest.json" <<'EOF'
 {
   "manifest_version": 3,
-  "name": "BlindsUP: YouTube Music at full volume",
-  "version": "1.0",
+  "name": "BlindsUP: YouTube Music volume and like",
+  "version": "1.1",
+  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "background": { "service_worker": "background.js" },
   "content_scripts": [
-    { "matches": ["https://music.youtube.com/*"], "js": ["volume.js"], "world": "MAIN" }
+    { "matches": ["https://music.youtube.com/*"], "js": ["volume.js"], "world": "MAIN" },
+    { "matches": ["https://music.youtube.com/*"], "js": ["like.js"] }
   ]
 }
 EOF
@@ -60,6 +64,27 @@ setInterval(() => {
   const bar = document.querySelector('ytmusic-player-bar');
   if (Number(bar?.querySelector('#volume-slider')?.value ?? 100) !== 100) bar.updateVolume?.(100);
 }, 1000);
+EOF
+
+cat > "$EXT/like.js" <<'EOF'
+// Tells the helper whether the song showing is liked, and likes it when asked.
+setInterval(() => {
+  const thumbs = document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer');
+  const status = thumbs?.getAttribute('like-status') || 'none';
+  chrome.runtime.sendMessage({ status }, reply => {
+    if (chrome.runtime.lastError || !reply?.like || status === 'LIKE') return;
+    thumbs?.querySelector('#button-shape-like button, .like')?.click();
+  });
+}, 1000);
+EOF
+cat > "$EXT/background.js" <<'EOF'
+// Only the extension's own process may call the helper, not the page's scripts.
+chrome.runtime.onMessage.addListener(({ status }, sender, respond) => {
+  fetch('http://127.0.0.1:8765/ext?status=' + encodeURIComponent(status), { method: 'POST' })
+    .then(r => r.json()).then(respond)
+    .catch(() => respond({}));
+  return true;
+});
 EOF
 
 cat > "$HOME/.local/share/applications/blindsup-music.desktop" <<EOF

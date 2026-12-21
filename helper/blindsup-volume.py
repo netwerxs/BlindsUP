@@ -168,6 +168,40 @@ def crossfade_next(player):
             set_fade(0, SKIP_FADE)
 
 
+# Like. MPRIS has no such command, so the extension in the music window (see
+# install.sh) asks about once a second: it says whether the song showing is
+# liked, and is told when to press YouTube Music's thumbs-up.
+LIKE_WAIT = 5.0    # a press not picked up in this long is dropped
+EXT_LOST = 5.0     # seconds of silence before the extension counts as gone
+like_lock = threading.Lock()
+like = {'until': 0.0, 'seen': None, 'status': 'none'}
+
+
+def request_like():
+    """Ask for the current song to be liked; False if the extension isn't there."""
+    with like_lock:
+        if liked() is None:
+            return False
+        like['until'] = time.monotonic() + LIKE_WAIT
+        return True
+
+
+def extension_report(status):
+    """Note what the music window shows; returns True if it should like the song."""
+    with like_lock:
+        now = time.monotonic()
+        wanted, like['until'] = now < like['until'], 0.0
+        like.update(seen=now, status=status)
+        return wanted
+
+
+def liked():
+    """True or False for the song showing, None if that can't be known."""
+    if like['seen'] is None or time.monotonic() - like['seen'] > EXT_LOST or like['status'] == 'none':
+        return None
+    return like['status'] == 'LIKE'
+
+
 def now_playing():
     """Title and artist of the current track, empty strings if there is none."""
     player = find_player()
@@ -176,7 +210,8 @@ def now_playing():
         info = json.loads(busctl('--json=short', 'get-property', player,
                                  '/org/mpris/MediaPlayer2',
                                  'org.mpris.MediaPlayer2.Player', 'Metadata'))['data']
-    return {'title': info.get('xesam:title', {}).get('data', ''),
+    return {'liked': liked(),
+            'title': info.get('xesam:title', {}).get('data', ''),
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
 # Level changes. The page reports the seconds left in the level every 5s, and each
@@ -486,7 +521,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(body).encode() if body is not None else b''
         self.send_response(code)
         origin = self.headers.get('Origin')
-        if origin in ORIGINS:
+        if origin in ORIGINS or (self.path.startswith('/ext') and origin):
             self.send_header('Access-Control-Allow-Origin', origin)
             self.send_header('Access-Control-Allow-Private-Network', 'true')
             self.send_header('Vary', 'Origin')
@@ -500,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if self.headers.get('Origin') not in ORIGINS:
             self.reply(403)
-        elif url.path not in ('/volume', '/duck', '/media', '/levels', '/sync'):
+        elif url.path not in ('/volume', '/duck', '/media', '/levels', '/sync', '/like'):
             self.reply(404)
         else:
             return url
@@ -541,8 +576,20 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404)
 
     def do_POST(self):
+        url = urlparse(self.path)
+        if url.path == '/ext':
+            # The extension's own origin; a web page can't send this one.
+            if not self.headers.get('Origin', '').startswith('chrome-extension://'):
+                self.reply(403)
+                return
+            status = parse_qs(url.query).get('status', ['none'])[0]
+            self.reply(200, {'like': extension_report(status)})
+            return
         url = self.allowed()
         if not url:
+            return
+        if url.path == '/like':
+            self.reply(204 if request_like() else 404)
             return
         if url.path == '/media':
             action = parse_qs(url.query).get('action', [''])[0]

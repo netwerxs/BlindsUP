@@ -593,6 +593,9 @@ html,body{width:100%;height:100%;
   background:rgba(0,0,0,0.3);color:var(--white);cursor:pointer;
 }
 #music-vol button:active{transform:scale(0.9);}
+#music-vol button[hidden]{display:none;}
+#btn-like path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linejoin:round;}
+#btn-like[aria-pressed="true"] path{fill:currentColor;}
 #music-vol svg{display:block;width:100%;height:100%;fill:currentColor;}
 
 /* NOW PLAYING — one line along the bottom of the felt, under the blinds. */
@@ -1080,6 +1083,9 @@ body.split-open #rotate-prompt{display:none!important;}
     <button onclick="musicKey('next')" aria-label="Next track" title="Next track">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 5l11 7-11 7zM12 5l11 7-11 7z"/></svg>
     </button>
+    <button id="btn-like" onclick="likeSong()" aria-label="Like this song" aria-pressed="false" title="Add this song to Liked Music" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-9-5.6-9-11.5C3 5.9 5 4 7.5 4c2 0 3.600 1.2 4.500 2.800C12.900 5.200 14.500 4 16.500 4 19 4 21 5.900 21 8.500 21 14.400 12 20 12 20z"/></svg>
+    </button>
   </div>
   <div id="now-playing"></div>
   <button id="btn-lock" onclick="toggleLock()" aria-label="Unlock controls" title="Unlock controls">
@@ -1229,7 +1235,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.370';
+const VERSION='v1.371';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3187,6 +3193,13 @@ function musicKey(action){
   fetch(MUSIC_URL.replace('volume','media')+'?action='+action,{method:'POST'})
     .then(()=>setTimeout(showTrack,500)).catch(()=>{});
 }
+// Adds the song to Liked Music; it never un-likes. The heart fills once
+// YouTube Music itself shows the song as liked.
+function likeSong(){
+  fetch(MUSIC_URL.replace('volume','like'),{method:'POST'})
+    .then(()=>setTimeout(showTrack,1500)).catch(()=>{});
+}
+const elBtnLike=document.getElementById('btn-like');
 // Track title, refreshed while the timer screen is showing.
 const elNowPlaying=document.getElementById('now-playing');
 async function showTrack(){
@@ -3195,7 +3208,10 @@ async function showTrack(){
   try{
     const t=await musicRequest(MUSIC_URL.replace('volume','media'),'GET');
     if(t.title)text='\u266B '+t.title+(t.artist?' \u2014 '+t.artist:'');
-  }catch(e){}
+    // Missing or null: an older helper, or the music window has no extension yet.
+    elBtnLike.hidden=typeof t.liked!=='boolean';
+    elBtnLike.setAttribute('aria-pressed',t.liked===true);
+  }catch(e){elBtnLike.hidden=true;}
   if(elNowPlaying.textContent!==text)elNowPlaying.textContent=text;
 }
 if(MUSIC_HOST)setInterval(showTrack,3000);
