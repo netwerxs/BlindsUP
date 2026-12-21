@@ -25,7 +25,7 @@
 
 - [x] Pick one of the 50 jingles in `jingles/jingles.mp3` (rebuild: `python jingles/build.py`, needs `pip install lameenc`) and put it in `playAlarm()` in place of the lick + bells, with its gain from `jingles/gains.json` — _added 2026-12-14_ — superseded 2026-12-17: level changes play the Santa video instead
 
-- [ ] Like button: reopen BlindsUP Music on both machines, Game > Update, and check the heart adds the song to Liked Music — _added 2026-12-21_
+- [ ] Like button: run Game > Update on both machines and check the heart shows and fills (the like itself was tested on murray) — _added 2026-12-21_
 
 ## Reliability (from the 2026-10-31 council review)
 

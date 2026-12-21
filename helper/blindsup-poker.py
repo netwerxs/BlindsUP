@@ -4,7 +4,7 @@
   blindsup-poker.py PLAYLIST_ID
 
 Sets the system volume to 100% and BlindsUP's music slider to 45%, opens
-BlindsUP Music on the playlist's "Start mix", then opens BlindsUP. Windows
+BlindsUP Music shuffle-playing the playlist with Autoplay on, then opens BlindsUP. Windows
 already open are closed first; a game in progress comes back paused.
 """
 import json
@@ -60,8 +60,8 @@ def main():
 
     close('blindsup-timer')
     close('blindsup-music')
-    # RDAMPL + the playlist's id is what its "Start mix" menu item opens.
-    url = f'https://music.youtube.com/watch?list=RDAMPL{playlist}'
+    # The extension (install.sh) sees this and does the playlist's "Shuffle play".
+    url = f'https://music.youtube.com/#blindsup-shuffle={playlist}'
     music = [a for a in command('blindsup-music') if not a.startswith('--app=')]
     launch(music + ['--autoplay-policy=no-user-gesture-required', '--app=' + url])
 
