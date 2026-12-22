@@ -1235,7 +1235,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.375';
+const VERSION='v1.376';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2460,7 +2460,7 @@ function playSanta(){
     if(now-seen<0.5){stopSanta();if(!seen)playAlarm();}
     seen=now;
   },3000);
-  elSanta.currentTime=0;
+  if(elSanta.currentTime)elSanta.currentTime=0;
   elSanta.classList.add('visible');
   elSanta.play().catch(e=>{
     if(e.name==='AbortError')return;      // stopped before it started
@@ -2470,6 +2470,8 @@ function playSanta(){
 function stopSanta(){
   clearInterval(santaWatch);
   elSanta.pause();
+  // Rewound now, not as the next one starts, which could stutter.
+  elSanta.currentTime=0;
   elSanta.classList.remove('visible');
 }
 // iOS only lets a video play with sound later if it was first started inside
