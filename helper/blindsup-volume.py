@@ -140,7 +140,7 @@ def media(action):
     player = find_player()
     if not player:
         return False
-    if (action == 'next' and not skip_busy.locked() and not align['held']
+    if (action == 'next' and not skip_busy.locked()
             and not align['fading'] and fade_pos == 0 and fade_target == 0
             and prop(player, 'PlaybackStatus') == 'Playing'):
         threading.Thread(target=crossfade_next, args=(player,), daemon=True).start()
@@ -215,23 +215,21 @@ def now_playing():
             'artist': ', '.join(info.get('xesam:artist', {}).get('data', []))}
 
 # Level changes. The page reports the seconds left in the level every 5s, and each
-# level starts with a fresh song. Fades move the stream's volume (via pactl); the
-# cut at level up is a pause with the volume dropped first, and any next song that
-# starts while held is silent.
-#  - Over the last 6s of the level whatever is playing fades down to 30%, then is cut
-#    off and paused at level up ("hold" on the lock button) so the jingle plays over silence.
-#  - 1s after level up, while Santa's video / the jingle is still playing, Next starts a new song at 10%, which fades in over 14s.
+# level starts with a fresh song. Fades move the stream's volume (via pactl).
+#  - From the level's last 6s until 3s after level up, whatever is playing fades
+#    down to 30% (blue lock button), under Santa's video / the jingle. No pause.
+#  - Then Next starts a new song at 10%, which fades in over 14s.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
-FADE_OUT = 6.0     # the music fades down over the level's last this-many seconds...
-FADE_TO = 0.3      # ...to this share of its volume, then is cut off at level up
+FADE_OUT = 6.0     # the music starts fading down this long before level up...
+FADE_TO = 0.3      # ...to this share of its volume, reached as the song is skipped
 FADE_POS = 1 - FADE_TO ** 0.5   # the same, as a fade_pos (volume goes with its square)
 NEW_START = 0.1    # the next song starts at this share of its volume...
 NEW_POS = 1 - NEW_START ** 0.5
 FADE_IN = 14.0     # ...and fades in over this long
 LOST = 12          # seconds without a report before the page is given up on
-AFTER_LEVEL = 1    # the new song starts this long after level up, under the jingle
+AFTER_LEVEL = 3    # the fade carries on this long past level up, then the song is skipped
 align_lock = threading.RLock()
-align = {'deadline': None, 'seen': 0.0, 'fading': False, 'held': False, 'status': 'none'}
+align = {'deadline': None, 'seen': 0.0, 'fading': False, 'status': 'none'}
 
 
 def set_fade(target, seconds):
@@ -271,26 +269,18 @@ def prop(player, name):
     return json.loads(busctl('--json=short', 'get-property', player, *PLAYER, name))['data']
 
 
-def align_reset(player=None, resume='Play'):
-    """Forget the level; if we are holding the music, let it go (Play or Next)."""
+def align_reset(player=None, skip=False):
+    """Forget the level and bring the music back up, on a new song if `skip`."""
     with align_lock:
-        if align['held'] and player:
-            if resume == 'Next':
-                set_fade(NEW_POS, 0)   # the new song starts at NEW_START, not silent
-            busctl('call', player, *PLAYER, resume)
-            if resume == 'Next':
-                time.sleep(1.0)
-                if prop(player, 'PlaybackStatus') != 'Playing':
-                    busctl('call', player, *PLAYER, 'Play')
-        align.update(deadline=None, held=False, fading=False, status='none')
+        if skip and player:
+            set_fade(NEW_POS, 0)   # the new song starts at NEW_START
+            busctl('call', player, *PLAYER, 'Next')
+            time.sleep(1.0)
+            if prop(player, 'PlaybackStatus') != 'Playing':
+                busctl('call', player, *PLAYER, 'Play')
+        align.update(deadline=None, fading=False, status='none')
         if fade_pos > 0 or fade_target > 0:
             set_fade(0, FADE_IN)   # whatever is playing now comes back up
-
-
-def hold_music(player):
-    """Pause the (silent) music until the level has changed and the jingle is over."""
-    busctl('call', player, *PLAYER, 'Pause')
-    align['held'], align['fading'], align['status'] = True, False, 'hold'
 
 
 def align_step():
@@ -304,27 +294,20 @@ def align_step():
         if not player:
             a['status'] = 'none'
             return 2.0
-        if now - a['seen'] > LOST and not (a['held'] and a['deadline'] < now):  # the page went away
+        if now - a['seen'] > LOST and not committed():  # the page went away
             align_reset(player)
             return 1.0
         remaining = a['deadline'] - now
-        if remaining <= -AFTER_LEVEL:
-            align_reset(player, 'Next')   # the jingle is over; a new song fades in
-            return 1.0
-        if a['held']:
-            a['status'] = 'hold'
-            return 0.5
         if prop(player, 'PlaybackStatus') != 'Playing':
             if remaining <= 0:
                 align_reset(player)       # paused by hand: leave it
             return 1.0
-        if remaining <= 0:
-            set_fade(1, 0)                # level up: cut it off
-            hold_music(player)
-            return 0.5
+        if remaining <= -AFTER_LEVEL:
+            align_reset(player, skip=True)
+            return 1.0
         if remaining <= FADE_OUT:
-            if not a['fading']:
-                set_fade(FADE_POS, remaining / max(abs(FADE_POS - fade_pos), 0.01))   # reaches FADE_TO at level up, whatever it starts from
+            if not a['fading']:            # reaches FADE_TO as the song is skipped
+                set_fade(FADE_POS, (remaining + AFTER_LEVEL) / max(abs(FADE_POS - fade_pos), 0.01))
                 a['fading'], a['status'] = True, 'hold'
             return 0.2
         if a['fading']:                   # the level got longer: bring the music back up
@@ -334,15 +317,19 @@ def align_step():
         return 1.0
 
 
+def committed():
+    """Level up is here: the fade and skip finish whatever the page reports next."""
+    return align['fading'] and time.monotonic() > align['deadline'] - 1
+
+
 def align_music(remaining):
     """The page's report: seconds left in the level (0 = nothing to align to)."""
     with align_lock:
-        if remaining <= 0:
-            late = align['deadline'] is not None and time.monotonic() > align['deadline']
-            align_reset(find_player(), 'Next' if late else 'Play')
-            return {'status': 'none'}
-        align['seen'] = time.monotonic()
-        if not align['held']:  # a held song waits for its own level change, not the next one's
+        if not committed():
+            if remaining <= 0:
+                align_reset()
+                return {'status': 'none'}
+            align['seen'] = time.monotonic()
             align['deadline'] = align['seen'] + remaining
         align_step()
         return {'status': align['status']}
@@ -358,7 +345,8 @@ def align_loop():
             wait = align_step()
             if align['deadline'] is not None:  # be there when the fade starts and the level changes
                 ahead = align['deadline'] - time.monotonic()
-                wait = min(wait, max(0.05, ahead - FADE_OUT if ahead > FADE_OUT else ahead))
+                until = ahead - FADE_OUT if ahead > FADE_OUT else ahead + AFTER_LEVEL
+                wait = min(wait, max(0.05, until))
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
             print('align:', e, file=sys.stderr)
             wait = 2.0

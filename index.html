@@ -617,7 +617,7 @@ html,body{width:100%;height:100%;
 #btn-lock .shackle-open,.unlocked #btn-lock .shackle-closed{display:none;}
 .unlocked #btn-lock{background:rgba(255,255,255,0.22);}
 .unlocked #btn-lock .shackle-open{display:inline;}
-/* Blue = the music has faded out for the level change and waits for the jingle to end. */
+/* Blue = the music is fading down for the level change. */
 #btn-lock[data-song=hold]{color:#4da3ff;background:rgba(77,163,255,0.22);}
 #btn-lock.nudge{animation:lockNudge 0.35s;}
 @keyframes lockNudge{25%{transform:rotate(-14deg);}75%{transform:rotate(14deg);}}
@@ -1235,7 +1235,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.373';
+const VERSION='v1.374';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
