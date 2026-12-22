@@ -38,3 +38,4 @@
 - [ ] Song/level alignment (2026-12-18): new rules (jump at 25%, hold next song when under 45s left, lock colours yellow/green/blue) tested with a simulated player and `Pause`/`Next` on murray; still to watch at a real level change. blindsup needs the helper update (background watcher was started; re-run the RUNBOOK helper update if it did not finish).
 
 - [x] (2026-12-19) blindsup + murray: screen blanking restored to 5 min (undid "never sleep").
+- [ ] Level-change fade (30% over 9s across level up, then skip): update the helper on both Ubuntu machines and listen at a real level change — _added 2026-12-22_
