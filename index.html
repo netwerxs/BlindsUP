@@ -670,6 +670,11 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 .pause-label.pause-detail{
   font-size:3.2vh;letter-spacing:0.08em;text-align:center;max-width:92%;
 }
+.pause-big{
+  font-size:min(15vw,28vh);font-weight:900;line-height:1;text-transform:uppercase;
+  letter-spacing:0.06em;padding-left:0.06em;color:var(--white);
+  text-shadow:0 6px 24px rgba(0,0,0,0.6);
+}
 .pause-sub{
   font-size:1.8vh;font-weight:500;letter-spacing:0.2em;text-transform:uppercase;
   color:rgba(255,255,255,0.7);
@@ -1072,6 +1077,7 @@ body.split-open #rotate-prompt{display:none!important;}
   <canvas id="snow" aria-hidden="true"></canvas>
   <svg id="xmas-lights" aria-hidden="true"></svg>
   <div id="pause-overlay" onclick="resumeGame()">
+    <div class="pause-big">Paused</div>
     <div class="pause-label pause-detail" id="pause-label">Paused</div>
     <div class="pause-sub">Tap to resume</div>
   </div>
@@ -1235,7 +1241,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.378';
+const VERSION='v1.379';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -2712,7 +2718,7 @@ updateClocks();
 function updatePauseLabel(){
   if(!paused||!pauseWallClock)return;
   const secsAgo=Math.max(0,Math.round((Date.now()-pauseWallClock)/1000));
-  elPauseLabel.innerHTML=`Paused ${secsAgo} seconds ago<br>at ${fmtTime(new Date(pauseWallClock),true)}`;
+  elPauseLabel.innerHTML=`${secsAgo} seconds ago<br>at ${fmtTime(new Date(pauseWallClock),true)}`;
 }
 
 // For the first FLIP_DELAY_SEC after a level is picked, show a plain
