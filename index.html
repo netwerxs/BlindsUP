@@ -1235,7 +1235,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.377';
+const VERSION='v1.378';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -3235,20 +3235,29 @@ elMusicRange.addEventListener('input',musicSend);
 ['mousedown','mouseup','touchstart','touchend','click'].forEach(type=>
   elMusicVol.addEventListener(type,e=>e.stopPropagation()));
 elMusicRange.addEventListener('change',()=>elMusicRange.blur());
-// - and = step the music volume down/up, like the slider; p pauses/plays and
+// - and = step the music volume down/up, like the slider; 0 pauses/plays and
 // Backspace skips to the next song (all work while locked).
 document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
-  if(k!=='-'&&k!=='='&&k!=='p'&&k!=='backspace')return;
+  if(k!=='-'&&k!=='='&&k!=='0'&&k!=='backspace')return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(elMusicVol.hidden||!elApp.classList.contains('visible'))return;
   if(e.target.closest&&e.target.closest('input:not([type=range]),textarea'))return;
-  if(k==='p'||k==='backspace'){e.preventDefault();musicKey(k==='p'?'playpause':'next');return;}
+  if(k==='0'||k==='backspace'){e.preventDefault();musicKey(k==='0'?'playpause':'next');return;}
   const v=Math.max(0,Math.min(100,+elMusicRange.value+(e.key==='='?5:-5)));
   elMusicRange.value=v;
   musicSend();
 });
 musicSync();
+
+// p is the top bar's Pause/Resume button (works while locked, like the button).
+// Not while a full-screen overlay covers the bar.
+document.addEventListener('keydown',e=>{
+  if(e.key.toLowerCase()!=='p'||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(!elApp.classList.contains('visible')||document.querySelector('.overlay.visible'))return;
+  e.preventDefault();
+  elBtnPause.click();
+});
 
 // Ensure audio is unlocked before showing the menu; only prompt if needed
 startSoundcheck();
