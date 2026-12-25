@@ -217,7 +217,7 @@ def now_playing():
 # Level changes. The page reports the seconds left in the level every 5s, and each
 # level starts with a fresh song. Fades move the stream's volume (via pactl).
 #  - From the level's last 6s until 3s after level up, whatever is playing fades
-#    down to 30% (blue lock button), under Santa's video / the jingle. No pause.
+#    down to 30% (blue lock button), under the jingle. No pause.
 #  - Then Next starts a new song at 10%, which fades in over 14s.
 PLAYER = ('/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player')
 FADE_OUT = 6.0     # the music starts fading down this long before level up...

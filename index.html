@@ -642,6 +642,9 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
 #xmas-lights[data-lit="music"] .b3 :is(.glow,.glass){opacity:var(--b3);}
 #xmas-lights[data-lit="music"] .b4 :is(.glow,.glass){opacity:var(--b4);}
 
+/* Lights and snow show only in Christmas mode; see isChristmas(). */
+body:not(.xmas) :is(#xmas-lights,#snow){display:none;}
+
 /* SNOW — blowing flakes and corner drifts over the felt, under the lights. */
 #snow{position:absolute;left:0.25in;top:0.25in;pointer-events:none;z-index:7;}
 
@@ -679,13 +682,6 @@ body:not(.unlocked) .pause-sub::before{content:'Unlock, then ';}
   font-size:1.8vh;font-weight:500;letter-spacing:0.2em;text-transform:uppercase;
   color:rgba(255,255,255,0.7);
 }
-
-/* SANTA — the level-change video, full screen until it ends or is tapped. */
-#santa{
-  display:none;position:fixed;inset:0;width:100%;height:100%;z-index:50;
-  object-fit:contain;background:#0d1b3d;cursor:pointer;
-}
-#santa.visible{display:block;}
 
 /* ANNOUNCE */
 #announce{
@@ -1106,8 +1102,6 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 </div>
 
-<video id="santa" src="santa/santa.mp4" preload="auto" playsinline onclick="stopSanta()" onended="stopSanta()"></video>
-
 <!-- HELP -->
 <div id="help-overlay" class="overlay" onclick="closeHelp()">
   <div class="help-title">How to Play</div>
@@ -1241,7 +1235,7 @@ body.split-open #rotate-prompt{display:none!important;}
 </div>
 
 <script>
-const VERSION='v1.380';
+const VERSION='v1.381';
 
 // ── DOM cache ─────────────────────────────────────────────────────
 const elBSB=document.getElementById('bSB');
@@ -1412,8 +1406,13 @@ function drawDrift(ctx,w,h,side,grow){
   g.addColorStop(0,'#ffffff');g.addColorStop(1,'#cfdcf0');
   ctx.fillStyle=g;ctx.fill();
 }
+// Christmas mode: December 13 to 24, by the device's clock.
+function isChristmas(){
+  const d=new Date();
+  return d.getMonth()===11&&d.getDate()>12&&d.getDate()<25;
+}
 function drawSnow(){
-  if(!elApp.classList.contains('visible'))return;
+  if(!isChristmas()||!elApp.classList.contains('visible'))return;
   const canvas=document.getElementById('snow');
   const w=elFeltSurface.clientWidth,h=elFeltSurface.clientHeight;
   if(!w||!h)return;
@@ -2453,42 +2452,7 @@ function playAlarm(){
   setTimeout(()=>{lick.dispose();disposeBells();},(Math.max(lick.end,lead+1.2+4)+2.5)*1000);
 }
 
-// The level-change cue: Santa's video, or the jingle if it can't be played.
-const elSanta=document.getElementById('santa');
-let santaWatch=null;
-function playSanta(){
-  stopAlarm();
-  // A video can stick on a frame without ever reporting an error, so give up
-  // on one that stops moving, and ring the jingle if it never got going.
-  let seen=0;
-  santaWatch=setInterval(()=>{
-    const now=elSanta.currentTime;
-    if(now-seen<0.5){stopSanta();if(!seen)playAlarm();}
-    seen=now;
-  },3000);
-  if(elSanta.currentTime)elSanta.currentTime=0;
-  elSanta.classList.add('visible');
-  elSanta.play().catch(e=>{
-    if(e.name==='AbortError')return;      // stopped before it started
-    stopSanta();playAlarm();
-  });
-}
-function stopSanta(){
-  clearInterval(santaWatch);
-  elSanta.pause();
-  // Rewound now, not as the next one starts, which could stutter.
-  elSanta.currentTime=0;
-  elSanta.classList.remove('visible');
-}
-// iOS only lets a video play with sound later if it was first started inside
-// a tap, so start and immediately stop it on the first one.
-document.addEventListener('click',()=>{
-  elSanta.play().catch(()=>{});
-  elSanta.pause();
-},{capture:true,once:true});
-
 function stopAlarm(){
-  stopSanta();
   alarmTimeouts.forEach(clearTimeout);alarmTimeouts=[];
   alarmNodes.forEach(n=>{try{n.stop();}catch(e){}});alarmNodes=[];
 }
@@ -2698,6 +2662,7 @@ window.addEventListener('pagehide',saveGame);
 
 function updateClocks(){
   saveGame();
+  document.body.classList.toggle('xmas',isChristmas());
   elMbClock.textContent=fmtClock();
   elMenuClock.textContent=fmtClock();
   layoutMenuClip();
@@ -3029,10 +2994,10 @@ function adjustTime(dir){ // +1 = add one minute (Rewind), -1 = subtract one min
 }
 
 // Auto-advancing to the next level no longer shows the fullscreen
-// "Blinds Up" overlay — Santa's video covers the screen while the countdown
-// carries on underneath, plus a quick flash on the blind numerals.
+// "Blinds Up" overlay — just the jingle while the countdown carries on, plus a
+// quick flash on the blind numerals.
 function levelUpCue(){
-  playSanta();
+  playAlarm();
   elBlindInner.classList.add('flash');
   setTimeout(()=>elBlindInner.classList.remove('flash'),300);
 }
@@ -3227,7 +3192,7 @@ if(MUSIC_HOST)setInterval(showTrack,3000);
 // helper answers 404, which closes the source until the next try.
 let levelSource=null;
 function listenForLevels(){
-  const wanted=!elMusicVol.hidden&&elApp.classList.contains('visible');
+  const wanted=isChristmas()&&!elMusicVol.hidden&&elApp.classList.contains('visible');
   if(!wanted){if(levelSource){levelSource.close();levelSource=null;}return;}
   if(levelSource)return;
   levelSource=new EventSource(MUSIC_URL.replace('volume','levels'));
